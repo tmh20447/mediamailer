@@ -1,0 +1,234 @@
+"""Book library glue: one normalised view over Audiobookshelf, Kavita and the
+author/book manager (Bookshelf, or legacy Bindery) so the digest, the wrapped
+recap and the admin report don't each have to know which app a title came from.
+
+Every source is optional. A source that isn't configured, or that errors,
+contributes nothing rather than breaking the caller.
+"""
+from ..integrations import bindery as bindery_mod
+from ..integrations import bookshelf as bookshelf_mod
+from ..integrations import kavita as kavita_mod
+from ..integrations.audiobookshelf import (Audiobookshelf, added_epoch,
+                                           item_author, item_cover_url,
+                                           item_duration_hours, item_narrator,
+                                           item_title)
+from ..integrations.bindery import Bindery
+from ..integrations.bookshelf import Bookshelf
+from ..integrations.kavita import Kavita
+
+
+def clients(cfg) -> dict:
+    """Configured clients only, keyed by source name."""
+    out = {}
+    abs_cfg = cfg.get("audiobookshelf", {})
+    a = Audiobookshelf(abs_cfg.get("url", ""), abs_cfg.get("api_token", ""))
+    if a.configured:
+        out["audiobookshelf"] = a
+
+    k_cfg = cfg.get("kavita", {})
+    k = Kavita(k_cfg.get("url", ""), k_cfg.get("api_key", ""))
+    if k.configured:
+        out["kavita"] = k
+
+    s_cfg = cfg.get("bookshelf", {})
+    s = Bookshelf(s_cfg.get("url", ""), s_cfg.get("api_key", ""))
+    if s.configured:
+        out["bookshelf"] = s
+    else:
+        b_cfg = cfg.get("bindery", {})
+        b = Bindery(b_cfg.get("url", ""), b_cfg.get("api_key", ""),
+                    b_cfg.get("username", ""), b_cfg.get("password", ""))
+        if b.configured:
+            out["bindery"] = b
+    return out
+
+
+def _manager(cs: dict):
+    """(client, helper module, display name) for the author/book manager."""
+    if "bookshelf" in cs:
+        return cs["bookshelf"], bookshelf_mod, "Bookshelf"
+    if "bindery" in cs:
+        return cs["bindery"], bindery_mod, "Bindery"
+    return None, None, ""
+
+
+def any_configured(cfg) -> bool:
+    return bool(clients(cfg))
+
+
+# ------------------------------------------------------------------- digest
+
+def recently_added(cfg, days: int = 7, limit: int = 10) -> list[dict]:
+    """Books added across every configured source, newest first.
+
+    Rows: {title, author, extra, cover_url, source, added}
+    """
+    rows = []
+    cs = clients(cfg)
+
+    a = cs.get("audiobookshelf")
+    if a:
+        try:
+            base = cfg["audiobookshelf"]["url"]
+            for item in a.recently_added(days=days, limit=limit):
+                hours = item_duration_hours(item)
+                narrator = item_narrator(item)
+                extra = " · ".join(x for x in (
+                    f"{hours}h" if hours else "",
+                    f"read by {narrator}" if narrator else "",
+                ) if x)
+                rows.append({
+                    "title": item_title(item), "author": item_author(item),
+                    "extra": extra, "cover_url": item_cover_url(base, item),
+                    "source": "Audiobookshelf", "added": added_epoch(item),
+                })
+        except Exception:
+            pass
+
+    k = cs.get("kavita")
+    if k:
+        try:
+            base = cfg["kavita"]["url"]
+            for s in k.recently_added(days=days, limit=limit):
+                rows.append({
+                    "title": kavita_mod.series_title(s), "author": "",
+                    "extra": kavita_mod.series_library(s),
+                    "cover_url": kavita_mod.series_cover_url(base, s),
+                    "source": "Kavita", "added": kavita_mod.added_epoch(s),
+                })
+        except Exception:
+            pass
+
+    m, mod, name = _manager(cs)
+    if m:
+        try:
+            authors = {a_.get("id"): a_ for a_ in m.authors()}
+            for row in m.recently_added(days=days, limit=limit):
+                rows.append({
+                    "title": mod.book_title(row),
+                    "author": mod.book_author(row, authors),
+                    "extra": mod.book_narrator(row),
+                    "cover_url": mod.book_cover_url(row),
+                    "source": name, "added": row.get("_added", 0),
+                })
+        except Exception:
+            pass
+
+    rows.sort(key=lambda r: r.get("added") or 0, reverse=True)
+    return rows[:limit]
+
+
+# ------------------------------------------------------------------- wrapped
+
+def user_recap(cfg, username: str, email: str, since_epoch: float) -> dict:
+    """Reading/listening totals for one user, merged across sources."""
+    out = {"hours": 0.0, "books": 0, "pages": 0, "chapters": 0,
+           "top_author": "", "top_series": "", "titles": [], "has_data": False}
+    cs = clients(cfg)
+    uname = (username or "").lower()
+    umail = (email or "").lower()
+
+    def match(users):
+        for u in users:
+            if ((u.get("username") or "").lower() == uname
+                    or (umail and (u.get("email") or "").lower() == umail)):
+                return u
+        return None
+
+    a = cs.get("audiobookshelf")
+    if a:
+        try:
+            m = match(a.users())
+            if m:
+                r = a.user_recap(m.get("id"), since_epoch)
+                out.update(hours=r.get("hours", 0.0), books=r.get("books", 0),
+                           top_author=r.get("top_author", ""), titles=r.get("titles", []))
+                out["has_data"] = bool(r.get("hours") or r.get("books"))
+        except Exception:
+            pass
+
+    k = cs.get("kavita")
+    if k:
+        try:
+            m = match(k.users())
+            if m:
+                r = k.user_recap(m.get("id"), since_epoch)
+                out.update(pages=r.get("pages", 0), chapters=r.get("chapters", 0),
+                           top_series=r.get("top_series", ""))
+                out["has_data"] = out["has_data"] or bool(r.get("pages"))
+        except Exception:
+            pass
+    return out
+
+
+# -------------------------------------------------------------- admin report
+
+def totals(cfg) -> dict:
+    """Library totals per source for the weekly admin report."""
+    out = {"sources": [], "has_data": False}
+    cs = clients(cfg)
+
+    a = cs.get("audiobookshelf")
+    if a:
+        try:
+            counts = a.counts()
+            out["sources"].append({
+                "name": "Audiobookshelf", "total": counts.pop("_total", 0),
+                "detail": ", ".join(f"{k}: {v}" for k, v in counts.items())})
+        except Exception:
+            pass
+
+    k = cs.get("kavita")
+    if k:
+        try:
+            counts = k.counts()
+            out["sources"].append({
+                "name": "Kavita", "total": counts.pop("_total", 0),
+                "detail": ", ".join(f"{k2}: {v}" for k2, v in counts.items())})
+        except Exception:
+            pass
+
+    m, _mod, name = _manager(cs)
+    if m:
+        try:
+            c = m.counts()
+            out["sources"].append({
+                "name": name, "total": c.get("books", 0),
+                "detail": (f"{c.get('authors', 0)} authors · {c.get('have', 0)} on disk · "
+                           f"{c.get('missing', 0)} missing · {c.get('queue', 0)} in queue")})
+        except Exception:
+            pass
+
+    out["has_data"] = bool(out["sources"])
+    return out
+
+
+# ------------------------------------------------------------ follow alerts
+
+def new_books_for_author(cfg, author_name: str, since_epoch: float) -> list[dict]:
+    """Books by author_name that landed after since_epoch (Bookshelf/Bindery)."""
+    m, mod, _name = _manager(clients(cfg))
+    if not m:
+        return []
+    try:
+        wanted = (author_name or "").strip().lower()
+        author = next((a for a in m.authors()
+                       if (a.get("authorName") or "").strip().lower() == wanted), None)
+        if not author:
+            return []
+        return [{"title": mod.book_title(r),
+                 "author": author.get("authorName") or author_name,
+                 "cover_url": mod.book_cover_url(r)}
+                for r in m.author_books_since(author.get("id"), since_epoch)]
+    except Exception:
+        return []
+
+
+def known_authors(cfg) -> list[str]:
+    m, _mod, _name = _manager(clients(cfg))
+    if not m:
+        return []
+    try:
+        return sorted({a.get("authorName") for a in m.authors() if a.get("authorName")})
+    except Exception:
+        return []

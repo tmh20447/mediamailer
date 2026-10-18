@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% set accent = theme.accent_text if theme and theme.accent_text else (theme.accent if theme and theme.accent else '#e5a00d') %}
+{% block content %}
+  <h2 style="margin:0 0 18px;color:#fff;">{{ title | default("Coming this week 📅", true) }}</h2>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      {% if episodes %}
+      <td width="{{ '50%' if movies else '100%' }}" valign="top" style="padding-right:{{ '12px' if movies else '0' }};">
+        <h3 style="margin:0 0 8px;color:{{ theme.accent_text }};border-bottom:1px solid #333;padding-bottom:6px;">TV</h3>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          {% for e in episodes %}
+          <tr>
+            <td style="color:#888;width:44px;padding:4px 4px 4px 0;font-size:11.5px;vertical-align:top;">{{ e.date[5:] }}</td>
+            <td style="color:#fff;padding:4px 0;font-size:13px;"><strong>{{ e.show }}</strong> <span style="color:{{ theme.accent_text }};font-size:11px;">{{ e.ep }}</span>
+              {% if e.title %}<br><span style="color:#888;font-size:11.5px;">{{ e.title }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </td>
+      {% endif %}
+      {% if movies %}
+      <td width="{{ '50%' if episodes else '100%' }}" valign="top">
+        <h3 style="margin:0 0 8px;color:{{ theme.accent_text }};border-bottom:1px solid #333;padding-bottom:6px;">Movies</h3>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          {% for m in movies %}
+          <tr>
+            <td style="color:#888;width:44px;padding:4px 4px 4px 0;font-size:11.5px;vertical-align:top;">{{ m.date[5:] }}</td>
+            <td style="color:#fff;padding:4px 0;font-size:13px;"><strong>{{ m.title }}</strong>{% if m.year %} <span style="color:#888;">({{ m.year }})</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </td>
+      {% endif %}
+    </tr>
+  </table>
+{% endblock %}

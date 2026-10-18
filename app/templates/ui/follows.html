@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Followed shows <span class="hint">email a user when a new episode of their show lands on the server</span></h2>
+    {% if not cfg.follows.enabled %}
+      <p class="muted">⚠️ Follow notifications are currently <strong>disabled</strong> — enable them in <a href="/settings">Settings</a>.</p>
+    {% endif %}
+    <form method="post" action="/follows/add" class="actions" style="margin-bottom:18px;">
+      <select name="username" style="max-width:220px;">
+        {% for u in users %}<option value="{{ u.username }}">{{ u.friendly_name }} ({{ u.username }})</option>{% endfor %}
+      </select>
+      <input type="text" name="show_title" placeholder="Show title exactly as it appears in Plex" style="max-width:320px;">
+      <button class="btn small">Add follow</button>
+    </form>
+    {% if follows %}
+    <table class="data">
+      <tr><th>User</th><th>Show</th><th></th></tr>
+      {% for f in follows %}
+      <tr>
+        <td>{{ f.username }}</td>
+        <td>{{ f.show_title }}</td>
+        <td><form method="post" action="/follows/remove" style="margin:0;">
+          <input type="hidden" name="id" value="{{ f.id }}">
+          <button class="btn small secondary">Remove</button></form></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">No follows yet. Add one above — the show title must match the Plex show name.</p>
+    {% endif %}
+  </div>
+{% endblock %}

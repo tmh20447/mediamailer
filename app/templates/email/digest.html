@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% set accent = theme.accent_text if theme and theme.accent_text else (theme.accent if theme and theme.accent else '#e5a00d') %}
+{% block content %}
+  <p style="margin:0 0 20px;color:#aaa;">{{ intro }}</p>
+
+  {% for s in sections %}
+    {% if s.type == 'recently_added' %}
+      {% if s.title %}<h2 style="margin:18px 0 4px;color:#fff;">{{ s.title }}</h2>{% endif %}
+      {% for g in s.groups %}
+        <h3 style="margin:18px 0 10px;color:{{ theme.accent_text }};border-bottom:1px solid #333;padding-bottom:6px;">{{ g.title }} ({{ g.entries | length }})</h3>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        {% for pair in g.entries | batch(2) %}
+          <tr>
+          {% for item in pair %}
+            <td width="50%" valign="top" style="padding:0 {{ '10px' if loop.first else '0' }} 14px 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  {% if include_posters and item.poster %}
+                  <td width="52" valign="top" style="padding-right:10px;">
+                    <img src="{{ item.poster }}" width="52" alt="" style="border-radius:5px;display:block;">
+                  </td>
+                  {% endif %}
+                  <td valign="top">
+                    <div style="color:#fff;font-weight:bold;font-size:13.5px;line-height:1.3;">{{ item.title }}{% if item.year %} <span style="color:#888;font-weight:normal;">({{ item.year }})</span>{% endif %}</div>
+                    {% if item.subtitle %}<div style="color:{{ theme.accent_text }};font-size:11.5px;margin:2px 0;">{{ item.subtitle }}</div>{% endif %}
+                    {% if item.summary %}<div style="color:#aaa;font-size:11.5px;line-height:1.35;">{{ item.summary[:110] }}{% if item.summary | length > 110 %}…{% endif %}</div>{% endif %}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          {% endfor %}
+          {% if pair | length == 1 %}<td width="50%"></td>{% endif %}
+          </tr>
+        {% endfor %}
+        </table>
+        {% if g.more %}<p style="color:#888;font-size:12px;margin:2px 0 10px;">…and {{ g.more }} more added — see everything on {{ server_name }}.</p>{% endif %}
+      {% endfor %}
+      {% if not s.groups %}<p style="color:#aaa;">Nothing new this period — stay tuned!</p>{% endif %}
+
+    {% elif s.type == 'server_stats' %}
+      <h2 style="margin:24px 0 4px;color:#fff;">{{ s.title }}</h2>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      {% for btrio in s.blocks | batch(3) %}
+        <tr>
+        {% for b in btrio %}
+          <td width="33%" valign="top" style="padding:0 {{ '12px' if not loop.last else '0' }} 12px 0;">
+            <h3 style="margin:14px 0 8px;color:{{ theme.accent_text }};font-size:13px;">{{ b.title }}</h3>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              {% for r in b.rows %}
+              <tr>
+                {% if b.ranked | default(true) %}
+                <td style="color:#666;width:18px;padding:3px 0;font-size:12.5px;vertical-align:top;">{{ loop.index }}.</td>
+                <td style="color:#e0e0e0;padding:3px 0;font-size:12.5px;">{{ r.name }}</td>
+                {% if r.plays is not none and r.plays != '' %}
+                <td align="right" style="color:#888;padding:3px 0 3px 6px;font-size:12px;white-space:nowrap;vertical-align:top;">{{ r.plays }}</td>
+                {% endif %}
+                {% else %}
+                <td style="color:#e0e0e0;padding:3px 0;font-size:12.5px;white-space:nowrap;width:1%;">{{ r.name }}</td>
+                <td align="left" style="color:#888;padding:3px 0 3px 12px;font-size:12px;">{{ r.plays }}</td>
+                {% endif %}
+              </tr>
+              {% endfor %}
+            </table>
+          </td>
+        {% endfor %}
+        {% for _ in range(3 - (btrio | length)) %}<td width="33%"></td>{% endfor %}
+        </tr>
+      {% endfor %}
+      </table>
+
+    {% elif s.type == 'library_totals' %}
+      <h2 style="margin:24px 0 8px;color:#fff;">{{ s.title }}</h2>
+      {% set half = ((s.rows | length) + 1) // 2 %}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+        {% for col in [s.rows[:half], s.rows[half:]] %}
+          <td width="50%" valign="top" style="padding-right:{{ '10px' if loop.first else '0' }};">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              {% for r in col %}
+              <tr>
+                <td style="color:#e0e0e0;padding:4px 0;border-bottom:1px solid #2a2a2a;font-size:13px;">{{ r.name }}</td>
+                <td align="right" style="color:#888;padding:4px 0;border-bottom:1px solid #2a2a2a;font-size:12px;">{{ r.detail }}</td>
+              </tr>
+              {% endfor %}
+            </table>
+          </td>
+        {% endfor %}
+        </tr>
+      </table>
+
+    {% elif s.type == 'custom' %}
+      {% if s.title %}<h2 style="margin:24px 0 8px;color:#fff;">{{ s.title }}</h2>{% endif %}
+      {% if s.image %}<img src="cid:{{ s.image }}" width="100%" alt="" style="border-radius:8px;display:block;margin:0 0 12px;max-width:100%;">{% endif %}
+      <div style="color:#ccc;">{{ s.html | safe }}</div>
+    {% endif %}
+  {% endfor %}
+
+  {% if not sections %}
+    <p style="color:#aaa;">This digest has no sections yet — add some in the designer.</p>
+  {% endif %}
+{% endblock %}

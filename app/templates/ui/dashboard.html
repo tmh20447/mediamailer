@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Status <span class="hint">live checks run from the Settings page test buttons</span></h2>
+    <div class="status-row">
+      <div class="status-box"><div class="name">SMTP</div>
+        {% if smtp_ok %}<span class="pill up">configured</span>{% else %}<span class="pill down">not set up</span>{% endif %}</div>
+      <div class="status-box"><div class="name">Digests</div>
+        <span class="pill {{ 'up' if cfg.digests | selectattr('enabled') | list else 'na' }}">{{ cfg.digests | selectattr('enabled') | list | length }} active</span></div>
+      <div class="status-box"><div class="name">Requests</div>
+        <span class="pill {{ 'up' if cfg.requests.enabled else 'na' }}">{{ 'on' if cfg.requests.enabled else 'off' }}</span></div>
+      <div class="status-box"><div class="name">Inactivity</div>
+        <span class="pill {{ 'up' if cfg.inactivity.enabled else 'na' }}">{{ 'on' if cfg.inactivity.enabled else 'off' }}</span></div>
+      <div class="status-box"><div class="name">Admin alerts</div>
+        <span class="pill {{ 'up' if cfg.admin.enabled else 'na' }}">{{ 'on' if cfg.admin.enabled else 'off' }}</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Scheduled jobs</h2>
+    {% if jobs %}
+      <table class="data">
+        <tr><th>Job</th><th>Next run</th></tr>
+        {% for j in jobs %}<tr><td>{{ j.name }}</td><td>{{ j.next_run }}</td></tr>{% endfor %}
+      </table>
+    {% else %}
+      <p class="muted">No jobs enabled yet — turn features on in <a href="/digests">Digests</a> and <a href="/settings">Settings</a>.</p>
+    {% endif %}
+    <div class="actions">
+      {% for d in cfg.digests %}
+      <button class="btn secondary small" onclick="action('/action/run-digest/{{ d.id }}', null, this)">Send "{{ d.name }}" now</button>
+      {% endfor %}
+      <button class="btn secondary small" onclick="action('/action/run-inactivity', null, this)">Run inactivity check</button>
+      <button class="btn secondary small" onclick="action('/action/run-health', null, this)">Run health check</button>
+      <button class="btn secondary small" onclick="action('/action/run-status', null, this)">Check public status</button>
+      <button class="btn secondary small" onclick="action('/action/run-report', null, this)">Send admin report now</button>
+      <button class="btn secondary small" onclick="action('/action/send-calendar', null, this)">Send release calendar now</button>
+      <button class="btn secondary small" onclick="if(confirm('Send a personal recap to EVERY user with an email — continue?')) action('/action/run-wrapped', null, this)">Send recaps now</button>
+      <button class="btn secondary small" onclick="action('/action/run-welcome', null, this)">Check for new users</button>
+      <a class="btn secondary small" href="/emails">Customize &amp; preview emails</a>
+    </div>
+  </div>
+
+  {% if flagged %}
+  <div class="card">
+    <h2>Flagged for removal <span class="hint">inactive past your removal threshold</span></h2>
+    <table class="data">
+      <tr><th>User</th><th>Warnings sent</th><th></th></tr>
+      {% for r in flagged %}
+      <tr>
+        <td>{{ r.username }}</td><td>{{ r.warn_count }}</td>
+        <td style="display:flex;gap:8px;">
+          <form method="post" action="/users/unflag" style="margin:0">
+            <input type="hidden" name="username" value="{{ r.username }}">
+            <button class="btn small secondary">Unflag</button></form>
+          <button class="btn small secondary" onclick="if(confirm('Send the goodbye email to {{ r.username }}? (You still remove their Plex access yourself.)')) { const fd=new FormData(); fd.append('username','{{ r.username }}'); action('/action/send-goodbye', fd, this); }">Send goodbye</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Recent emails</h2>
+    {% if emails %}
+      <table class="data">
+        <tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th></tr>
+        {% for e in emails %}
+        <tr>
+          <td class="muted">{{ e.ts | ts }}</td>
+          <td>{{ e.kind }}</td><td>{{ e.recipient }}</td><td>{{ e.subject }}</td>
+          <td><span class="pill {{ 'up' if e.status == 'sent' else 'down' }}">{{ e.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% else %}<p class="muted">No emails sent yet.</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Overseerr webhook
+      {% if webhook_ts %}<span class="pill up">connected</span>{% else %}<span class="pill na">not set up</span>{% endif %}
+    </h2>
+    {% if webhook_ts %}
+    <p class="muted">Working — last event received {{ webhook_ts | ts }}. Request emails fire automatically when Overseerr sends approved/available/declined notifications.</p>
+    {% else %}
+    <p class="muted">In Overseerr → Settings → Notifications → Webhook, set the URL to
+      <code>http://&lt;unraid-ip&gt;:8484/webhook/overseerr</code> and enable the JSON payload (default template).
+      Enable the notification types you want, then hit "Test" — this card flips to "connected" when the first event arrives.</p>
+    {% endif %}
+  </div>
+{% endblock %}

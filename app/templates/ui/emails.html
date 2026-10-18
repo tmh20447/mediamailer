@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .wrap { max-width: 1480px; }
+  .em-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+  @media (max-width: 1180px) { .em-layout { grid-template-columns: 220px minmax(0, 1fr); } .em-preview { grid-column: 1 / -1; } }
+  @media (max-width: 760px) { .em-layout { grid-template-columns: 1fr; } }
+  .em-list { position: sticky; top: 74px; padding: 14px 10px; max-height: calc(100vh - 100px); overflow: auto; }
+  .em-group { color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; margin: 14px 8px 6px; }
+  .em-group:first-child { margin-top: 2px; }
+  .em-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; color: var(--text); font-size: 13px; border: 1px solid transparent; }
+  .em-item:hover { background: rgba(255,255,255,.04); text-decoration: none; }
+  .em-item.active { background: rgba(229,160,13,.10); border-color: rgba(229,160,13,.35); }
+  .em-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4b5060; }
+  .em-dot.on { background: var(--green); box-shadow: 0 0 0 3px rgba(52,211,153,.15); }
+  .em-dot.manual { background: transparent; border: 1.5px solid #6b7080; }
+  .em-item .tag { margin-left: auto; font-size: 10px; color: var(--accent2); border: 1px solid rgba(229,160,13,.35); border-radius: 999px; padding: 0 6px; }
+  .em-head { display: flex; align-items: flex-start; gap: 12px; }
+  .em-head h2 { margin: 0 0 4px; font-size: 18px; }
+  .em-head .desc { color: var(--muted); font-size: 12.5px; margin: 0; }
+  .em-field { margin-bottom: 12px; }
+  .em-field .lbl { display: flex; justify-content: space-between; align-items: baseline; }
+  .em-field .lbl a { font-size: 11px; color: var(--muted); cursor: pointer; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+  .chip { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.35); border: 1px solid var(--border); color: var(--accent2); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  .em-sub { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .color-row { display: flex; align-items: center; gap: 8px; }
+  .em-preview { position: sticky; top: 74px; }
+  .em-preview .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .em-subject { font-size: 13px; background: rgba(0,0,0,.35); border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; margin-bottom: 10px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .em-subject span { color: var(--muted); margin-right: 6px; }
+  .em-frame { width: 100%; height: calc(100vh - 210px); min-height: 520px; border: 1px solid var(--border); border-radius: 12px; background: #141414; }
+  .savebar { position: sticky; bottom: 14px; z-index: 5; background: var(--panel); backdrop-filter: blur(12px); border: 1px solid var(--border2); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .dirty-dot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .dirty .dirty-dot { display: inline-block; }
+</style>
+
+<div class="em-layout">
+  <!-- 1. pick an email -->
+  <div class="card em-list">
+    {% for group, items in groups.items() %}
+      <div class="em-group">{{ group }}</div>
+      {% for it in items %}
+        <a class="em-item {{ 'active' if it.id == eid }}" href="/emails?e={{ it.id }}" title="{{ 'On' if it.enabled else ('Sent manually' if it.enabled is none else 'Off') }}">
+          <span class="em-dot {{ 'on' if it.enabled else ('manual' if it.enabled is none else '') }}"></span>
+          <span>{{ it.label }}</span>
+          {% if it.custom %}<span class="tag">custom</span>{% endif %}
+        </a>
+      {% endfor %}
+    {% endfor %}
+  </div>
+
+  <!-- 2. edit it -->
+  <div>
+    <div class="card" id="editor">
+      <div class="em-head">
+        <div style="flex:1;">
+          <h2>{{ entry.label }}</h2>
+          <p class="desc">{{ entry.desc | capitalize }}</p>
+        </div>
+        {% if enabled is not none %}
+        <label class="check" style="margin:2px 0 0;white-space:nowrap;">
+          <input type="checkbox" class="tgl" id="f-enabled" {{ 'checked' if enabled }}> Send this email
+        </label>
+        {% else %}
+        <span class="pill na" style="white-space:nowrap;">sent manually</span>
+        {% endif %}
+      </div>
+      {% if entry.note %}<p class="muted" style="font-size:12.5px;margin:12px 0 0;">{{ entry.note }}</p>{% endif %}
+
+      <div class="em-sub" style="border-top:none;padding-top:0;margin-top:16px;">Text</div>
+      {% for f in fields %}
+        <div class="em-field">
+          <div class="lbl"><label for="f-{{ f.key }}">{{ f.label }}</label>
+            <a onclick="resetField('{{ f.key }}')" title="Put the default text back">default</a></div>
+          {% if f.widget == 'textarea' %}
+            <textarea id="f-{{ f.key }}" data-key="{{ f.key }}" class="tf" rows="5">{{ f.value }}</textarea>
+          {% else %}
+            <input type="text" id="f-{{ f.key }}" data-key="{{ f.key }}" class="tf" value="{{ f.value }}">
+          {% endif %}
+        </div>
+      {% endfor %}
+      <label>Placeholders <span class="muted">(click to insert at the cursor)</span></label>
+      <div class="chips">
+        {% for p in placeholders %}<span class="chip" onclick="insertPh('{{ p }}')">{{ p }}</span>{% endfor %}
+      </div>
+
+      <div class="em-sub">Look <span style="text-transform:none;letter-spacing:0;font-weight:400;">— only this email; blank = use the global theme from Settings</span></div>
+      <div class="grid">
+        <div><label>Accent color</label>
+          <div class="color-row">
+            <input type="color" id="s-accent" value="{{ style.accent or theme.accent or '#e5a00d' }}">
+            <label class="check" style="margin:0;font-size:12.5px;"><input type="checkbox" id="s-accent-on" {{ 'checked' if style.accent }}> override</label>
+          </div></div>
+        <div><label>Header text</label>
+          <input type="text" id="s-header_title" value="{{ style.header_title }}" placeholder="{{ theme.header_title or cfg.server_name }}"></div>
+        <div><label>Logo</label>
+          <select id="s-logo_image">
+            <option value="">Use global ({{ theme.logo_image or 'none' }})</option>
+            {% for img in images %}<option value="{{ img }}" {{ 'selected' if style.logo_image == img }}>{{ img }}</option>{% endfor %}
+          </select></div>
+        <div><label>Banner image <span class="muted">(under the header)</span></label>
+          <select id="s-banner_image">
+            <option value="">No banner</option>
+            {% for img in images %}<option value="{{ img }}" {{ 'selected' if style.banner_image == img }}>{{ img }}</option>{% endfor %}
+          </select></div>
+      </div>
+      <div class="grid" style="margin-top:10px;">
+        <div><label>Button text <span class="muted">(optional)</span></label>
+          <input type="text" id="s-button_text" value="{{ style.button_text }}" placeholder="e.g. Open Plex"></div>
+        <div><label>Button link</label>
+          <input type="text" id="s-button_url" value="{{ style.button_url }}" placeholder="https://app.plex.tv"></div>
+      </div>
+      <div style="margin-top:10px;"><label>Footer text</label>
+        <input type="text" id="s-footer_text" value="{{ style.footer_text }}" placeholder="{{ theme.footer_text or 'Default footer' }}"></div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0;">Upload logos and banners on the <a href="/digests">Digests</a> page. Colors for the whole server live in <a href="/settings">Settings → Email appearance</a>.</p>
+    </div>
+
+    <div class="savebar actions" id="savebar" style="margin-top:0;">
+      <button class="btn" onclick="save(this)"><span class="dirty-dot"></span> Save this email</button>
+      <input type="email" id="test-to" value="{{ admin_emails[0] if admin_emails else '' }}" placeholder="test address" style="max-width:220px;">
+      <button class="btn secondary small" onclick="sendTest(this)">Send test</button>
+      <span style="flex:1"></span>
+      <button class="btn secondary small" onclick="if(confirm('Reset all text and look for this email to the defaults?')) action('/emails/reset/{{ eid }}', null, this)">Reset all</button>
+    </div>
+    <p class="muted" style="font-size:12px;margin:10px 4px 30px;">Saved on the server in <code>/config/config.json</code> (Tower appdata) — it stays put across restarts, updates and browsers.</p>
+  </div>
+
+  <!-- 3. live preview -->
+  <div class="em-preview">
+    <div class="bar"><strong style="font-size:13px;">Live preview</strong><span class="muted" style="font-size:12px;">sample data · updates as you type</span></div>
+    <div class="em-subject"><span>Subject</span><b id="pv-subject">…</b></div>
+    <iframe id="pv" class="em-frame" title="Email preview"></iframe>
+  </div>
+</div>
+
+<script>
+  var EID = {{ eid | tojson }};
+  var DEFAULTS = {{ fields | map(attribute='default') | list | tojson }};
+  var KEYS = {{ fields | map(attribute='key') | list | tojson }};
+  var lastFocus = null, timer = null;
+
+  function payload() {
+    var fields = {};
+    document.querySelectorAll('.tf').forEach(function (el) { fields[el.dataset.key] = el.value; });
+    var style = {};
+    ['header_title', 'logo_image', 'banner_image', 'button_text', 'button_url', 'footer_text'].forEach(function (k) {
+      style[k] = document.getElementById('s-' + k).value;
+    });
+    style.accent = document.getElementById('s-accent-on').checked ? document.getElementById('s-accent').value : '';
+    var en = document.getElementById('f-enabled');
+    return { fields: fields, style: style, enabled: en ? en.checked : null };
+  }
+
+  function hexToStr(h) {
+    try { var b = new Uint8Array(h.match(/../g).map(function (x) { return parseInt(x, 16); })); return new TextDecoder().decode(b); }
+    catch (e) { return ''; }
+  }
+
+  async function refresh() {
+    try {
+      var r = await fetch('/emails/preview/' + EID, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
+      var html = await r.text();
+      document.getElementById('pv').srcdoc = html;
+      var s = r.headers.get('X-Email-Subject');
+      document.getElementById('pv-subject').textContent = s ? hexToStr(s) : '';
+    } catch (e) { document.getElementById('pv-subject').textContent = 'Preview failed: ' + e; }
+  }
+  function dirty() { document.getElementById('savebar').classList.add('dirty'); clearTimeout(timer); timer = setTimeout(refresh, 450); }
+
+  async function save(btn) {
+    btn.disabled = true;
+    try {
+      var r = await fetch('/emails/save/' + EID, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
+      var d = await r.json();
+      toast(d.ok !== false, d.message || 'Saved');
+      if (d.ok !== false) { document.getElementById('savebar').classList.remove('dirty'); setTimeout(function () { location.reload(); }, 700); }
+    } catch (e) { toast(false, 'Save failed: ' + e, true); }
+    btn.disabled = false;
+  }
+  function sendTest(btn) {
+    var p = payload(); p.to = document.getElementById('test-to').value;
+    action('/emails/test/' + EID, p, btn);
+  }
+  function resetField(key) {
+    var i = KEYS.indexOf(key); var el = document.getElementById('f-' + key);
+    if (i >= 0 && el) { el.value = DEFAULTS[i]; dirty(); }
+  }
+  function insertPh(ph) {
+    var el = lastFocus || document.querySelector('.tf');
+    if (!el) return;
+    var s = el.selectionStart != null ? el.selectionStart : el.value.length;
+    var e = el.selectionEnd != null ? el.selectionEnd : el.value.length;
+    el.value = el.value.slice(0, s) + ph + el.value.slice(e);
+    el.focus(); el.selectionStart = el.selectionEnd = s + ph.length; dirty();
+  }
+  document.querySelectorAll('.tf').forEach(function (el) { el.addEventListener('focus', function () { lastFocus = el; }); });
+  document.querySelectorAll('#editor input, #editor textarea, #editor select').forEach(function (el) {
+    el.addEventListener('input', dirty); el.addEventListener('change', dirty);
+  });
+  document.getElementById('s-accent').addEventListener('input', function () { document.getElementById('s-accent-on').checked = true; });
+  window.addEventListener('beforeunload', function (ev) { if (document.getElementById('savebar').classList.contains('dirty')) { ev.preventDefault(); ev.returnValue = ''; } });
+  refresh();
+</script>
+{% endblock %}

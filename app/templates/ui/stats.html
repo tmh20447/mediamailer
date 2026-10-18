@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="card">
+  <h2>Request accountability
+    <span class="hint">people asked for it &mdash; did they watch it?</span></h2>
+  <p class="muted">
+    {% if breakdown.oldest_ts %}Oldest request: {{ breakdown.oldest_ts | ts }}. {% endif %}
+    Reminders are {{ 'on' if cfg.forgotten.enabled else 'off' }} &mdash;
+    at most one per person every {{ cfg.forgotten.stagger_days }} days,
+    once a request has sat unwatched for {{ cfg.forgotten.min_age_days }} days.
+    <button type="button" class="btn secondary small" style="margin-left:8px"
+            onclick="action('/action/sync-forgotten', null, this)">Sync now</button>
+    <button type="button" class="btn secondary small"
+            onclick="if(confirm('Send due reminder emails now?')) action('/action/run-forgotten', null, this)">Send due reminders</button>
+  </p>
+
+  <div class="status-row">
+    <div class="status-box"><div class="name">Requests</div>
+      <strong>{{ breakdown.totals.requests }}</strong></div>
+    <div class="status-box"><div class="name">Watched by requester</div>
+      <strong>{{ breakdown.totals.watched }}</strong>
+      <span class="pill {{ 'up' if breakdown.totals.pct >= 50 else 'warn' }}">{{ breakdown.totals.pct }}%</span></div>
+    <div class="status-box"><div class="name">Not watched</div>
+      <strong>{{ breakdown.totals.not_watched }}</strong></div>
+    <div class="status-box"><div class="name">Pending</div>
+      <strong>{{ breakdown.totals.pending }}</strong></div>
+    <div class="status-box"><div class="name">Skipped</div>
+      <strong>{{ breakdown.totals.skipped }}</strong></div>
+    <div class="status-box"><div class="name">Reminders sent</div>
+      <strong>{{ breakdown.totals.reminders }}</strong></div>
+    <div class="status-box"><div class="name">Watched after reminder</div>
+      <strong>{{ breakdown.totals.watched_after }}</strong></div>
+    <div class="status-box"><div class="name">Reminder success</div>
+      <strong>{{ breakdown.totals.success_pct }}%</strong></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Upcoming reminders <span class="hint">{{ upcoming | length }} queued</span></h2>
+  {% if upcoming %}
+  <table class="data">
+    <tr><th>Title</th><th>Media</th><th>User</th><th>Email</th>
+      <th>Added</th><th>Estimated send</th><th></th></tr>
+    {% for r in upcoming %}
+      <tr>
+        <td><strong>{{ r.title }}</strong></td>
+        <td class="muted">{{ (r.media_type or '') | title }}</td>
+        <td>{{ r.username }}</td>
+        <td class="muted">{{ r.email }}</td>
+        <td class="muted">{{ r.added_ts | ts }}</td>
+        <td>{{ r.estimated_ts | ts }}</td>
+        <td><button type="button" class="btn secondary small"
+              onclick="action('/action/forgotten-skip/{{ r.id }}', null, this)">Skip</button></td>
+      </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">Nothing queued. Either everything has been watched, or
+    Overseerr and Tautulli need connecting &mdash; hit <em>Sync now</em> above.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Sent reminders <span class="hint">{{ sent_reminders | length }} sent</span></h2>
+  {% if sent_reminders %}
+  <table class="data">
+    <tr><th>Title</th><th>Media</th><th>User</th><th>Email</th>
+      <th>Added</th><th>Sent at</th><th>Watched</th></tr>
+    {% for r in sent_reminders %}
+      <tr>
+        <td><strong>{{ r["title"] }}</strong></td>
+        <td class="muted">{{ (r["media_type"] or '') | title }}</td>
+        <td>{{ r["username"] }}</td>
+        <td class="muted">{{ r["email"] }}</td>
+        <td class="muted">{{ r["added_ts"] | ts }}</td>
+        <td class="muted">{{ r["sent_ts"] | ts }}</td>
+        <td>{% if r["watched_ts"] %}<span class="pill up">{{ r["watched_ts"] | ts }}</span>
+            {% else %}<span class="pill down">Unwatched</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No reminders sent yet.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>By user <span class="hint">watched / requested</span></h2>
+  {% if breakdown.users %}
+  <table class="data">
+    <tr><th>User</th><th>Requests</th><th>Watched</th><th>Not watched</th>
+      <th>Pending</th><th>Skipped</th><th>Reminders</th><th>After reminder</th><th>Rate</th></tr>
+    {% for u in breakdown.users %}
+      <tr>
+        <td><strong>{{ u.user }}</strong>
+          {% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
+        <td>{{ u.requests }}</td><td>{{ u.watched }}</td><td>{{ u.not_watched }}</td>
+        <td>{{ u.pending }}</td><td>{{ u.skipped }}</td>
+        <td>{{ u.reminders }}</td><td>{{ u.watched_after }}</td>
+        <td><span class="pill {{ 'up' if u.pct >= 50 else ('warn' if u.pct else 'down') }}">{{ u.pct }}%</span></td>
+      </tr>
+    {% endfor %}
+  </table>
+
+  {% for u in breakdown.users %}
+    {% if u["items"] %}
+    <h3 style="margin:22px 0 6px;">{{ u.user }}
+      <span class="hint">{{ u.requests }} requests &middot; {{ u.not_watched }} not watched
+        &middot; {{ u.reminders }} reminders &middot; {{ u.success_pct }}% success</span></h3>
+    <table class="data">
+      <tr><th>Title</th><th>Media</th><th>Status</th><th>Added</th>
+        <th>Reminder</th><th>Watched</th><th></th></tr>
+      {% for i in u["items"][:25] %}
+        <tr>
+          <td>{{ i.title }}</td>
+          <td class="muted">{{ i.media_type }}</td>
+          <td><span class="pill {{ 'up' if i.status == 'Watched' else ('warn' if i.status in ('Due','Reminded') else 'na') }}">{{ i.status }}</span></td>
+          <td class="muted">{{ i.added_ts | ts }}</td>
+          <td class="muted">{{ i.sent_ts | ts }}</td>
+          <td class="muted">{{ i.watched_ts | ts }}</td>
+          <td>{% if i.status in ('Due', 'Not due') %}<button type="button" class="btn secondary small"
+                onclick="action('/action/forgotten-skip/{{ i.id }}', null, this)">Skip</button>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </table>
+    {% if u["items"] | length > 25 %}
+      <p class="muted">Showing 25 of {{ u["items"] | length }}.</p>
+    {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% else %}
+  <p class="muted">No request data yet &mdash; hit <em>Sync now</em> above.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Reminder unsubscribes</h2>
+  <p class="muted">Addresses here never receive forgotten-request reminders.
+    Other emails are unaffected.</p>
+  <div class="row" style="display:flex;gap:8px;align-items:flex-end;max-width:520px;">
+    <div style="flex:1"><label>Email address</label>
+      <input type="text" id="unsub_email" placeholder="someone@example.com"></div>
+    <button type="button" class="btn secondary small"
+      onclick="action('/action/forgotten-unsubscribe', {email: document.getElementById('unsub_email').value}, this)">Unsubscribe</button>
+  </div>
+  {% if optouts %}
+  <table class="data" style="margin-top:12px">
+    <tr><th>Email</th><th></th></tr>
+    {% for e in optouts %}
+      <tr><td>{{ e }}</td>
+        <td><button type="button" class="btn secondary small"
+          onclick="action('/action/forgotten-unsubscribe', {email: '{{ e }}', remove: true}, this)">Resubscribe</button></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No unsubscribed emails yet.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Library stats
+    <span class="hint">derived from Tautulli play history + Overseerr requests</span></h2>
+  {% if not configured %}
+    <p class="muted">Connect Tautulli in Settings to populate this page — every
+      number here comes from its play history and library index.</p>
+  {% else %}
+    <p class="muted">Forgotten = nobody has played it in {{ months }} months.
+      Never watched = zero plays since it was added, ignoring anything added in
+      the last {{ cfg.stats.never_watched_min_age_days }} days.
+      <button type="button" class="btn secondary small" style="margin-left:8px"
+              onclick="action('/action/refresh-stats', null, this)">Refresh</button></p>
+  {% endif %}
+</div>
+
+{% if configured %}
+
+<div class="card">
+  <h2>Reclaimable space</h2>
+  <div class="status-row">
+    <div class="status-box"><div class="name">Forgotten</div>
+      <strong>{{ reclaim.forgotten_count }}</strong></div>
+    <div class="status-box"><div class="name">They occupy</div>
+      <strong>{{ reclaim.forgotten_human }}</strong></div>
+    <div class="status-box"><div class="name">Never watched</div>
+      <strong>{{ reclaim.never_count }}</strong></div>
+    <div class="status-box"><div class="name">They occupy</div>
+      <strong>{{ reclaim.never_human }}</strong></div>
+    <div class="status-box"><div class="name">Total if purged</div>
+      <strong>{{ reclaim.total_human }}</strong></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Request accountability
+    <span class="hint">did the person who asked ever watch it?</span></h2>
+  <div class="status-row">
+    <div class="status-box"><div class="name">Requests</div>
+      <strong>{{ acct.totals.requests }}</strong></div>
+    <div class="status-box"><div class="name">Watched by requester</div>
+      <strong>{{ acct.totals.watched_by_requester }}</strong>
+      <span class="pill {{ 'up' if acct.totals.pct_requester >= 50 else 'warn' }}">{{ acct.totals.pct_requester }}%</span></div>
+    <div class="status-box"><div class="name">Watched by anyone</div>
+      <strong>{{ acct.totals.watched_by_anyone }}</strong>
+      <span class="pill na">{{ acct.totals.pct_anyone }}%</span></div>
+    <div class="status-box"><div class="name">Not watched</div>
+      <strong>{{ acct.totals.not_watched }}</strong></div>
+    <div class="status-box"><div class="name">Never imported</div>
+      <strong>{{ acct.totals.pending }}</strong></div>
+  </div>
+
+  {% if acct.users %}
+  <table class="data" style="margin-top:14px">
+    <tr><th>User</th><th>Requests</th><th>Watched</th><th>Not watched</th>
+      <th>Pending</th><th>Rate</th></tr>
+    {% for u in acct.users %}
+      <tr>
+        <td><strong>{{ u.user }}</strong>
+          {% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
+        <td>{{ u.requests }}</td>
+        <td>{{ u.watched }}</td>
+        <td>{{ u.not_watched }}</td>
+        <td>{{ u.pending }}</td>
+        <td><span class="pill {{ 'up' if u.pct >= 50 else ('warn' if u.pct else 'down') }}">{{ u.pct }}%</span></td>
+      </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No requests found — connect Overseerr in Settings.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Who watched the most <span class="hint">last {{ board.days }} days</span></h2>
+  {% if board.users %}
+  <table class="data">
+    <tr><th>User</th><th>Plays</th><th>Watch time</th><th>Transcodes</th></tr>
+    {% for u in board.users %}
+      <tr><td><strong>{{ u.user }}</strong></td><td>{{ u.plays }}</td>
+        <td>{{ u.watch_time }}</td>
+        <td>{{ u.transcodes }}
+          {% if u.transcode_pct >= 50 %}<span class="pill warn">{{ u.transcode_pct }}%</span>
+          {% else %}<span class="muted">{{ u.transcode_pct }}%</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No plays recorded in this window.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Most played titles <span class="hint">last {{ board.days }} days</span></h2>
+  {% if board.titles %}
+  <table class="data">
+    <tr><th>Title</th><th>Plays</th></tr>
+    {% for t in board.titles %}<tr><td>{{ t.title }}</td><td>{{ t.plays }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Nothing played yet.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Library growth <span class="hint">items and size added per week</span></h2>
+  {% if growth %}
+  <table class="data">
+    <tr><th>Week of</th><th>Items added</th><th>Size</th></tr>
+    {% for g in growth %}
+      <tr><td>{{ g.label }}</td><td>{{ g.items }}</td><td>{{ g.size_human }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No growth data yet.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Forgotten <span class="hint">no plays in {{ months }} months, biggest first</span></h2>
+  {% if forgotten %}
+  <table class="data">
+    <tr><th>Title</th><th>Library</th><th>Last played</th><th>Plays</th><th>Size</th></tr>
+    {% for r in forgotten %}
+      <tr><td><strong>{{ r.title }}</strong>{% if r.year %} <span class="muted">({{ r.year }})</span>{% endif %}</td>
+        <td class="muted">{{ r.library }}</td>
+        <td class="muted">{{ r.last_played_human }}</td>
+        <td>{{ r.play_count }}</td><td>{{ r.size_human }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">Nothing qualifies — or Tautulli has not indexed play counts
+    for these libraries yet. It fills <code>last_played</code> only after a
+    media-info refresh on each library.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Never watched <span class="hint">zero plays since it was added</span></h2>
+  {% if never %}
+  <table class="data">
+    <tr><th>Title</th><th>Library</th><th>Added</th><th>Size</th></tr>
+    {% for r in never %}
+      <tr><td><strong>{{ r.title }}</strong>{% if r.year %} <span class="muted">({{ r.year }})</span>{% endif %}</td>
+        <td class="muted">{{ r.library }}</td>
+        <td class="muted">{{ r.added_human }}</td><td>{{ r.size_human }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Nothing qualifies.</p>{% endif %}
+</div>
+
+{% endif %}
+
+{% if books.has_data %}
+<div class="card">
+  <h2>Book libraries <span class="hint">Audiobookshelf · Kavita · Bindery</span></h2>
+  <table class="data">
+    <tr><th>Source</th><th>Items</th><th>Detail</th></tr>
+    {% for s in books.sources %}
+      <tr><td><strong>{{ s.name }}</strong></td><td>{{ s.total }}</td>
+        <td class="muted">{{ s.detail }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,9 @@
+.git
+.github
+config
+**/__pycache__
+**/*.bak*
+*.md
+docker-compose.yml
+plexmailer-unraid-template.xml
+icon.png

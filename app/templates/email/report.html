@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% set accent = theme.accent_text if theme and theme.accent_text else (theme.accent if theme and theme.accent else '#e5a00d') %}
+{% block content %}
+  <h2 style="margin:0 0 4px;color:#fff;">{{ report_title }}</h2>
+  <p style="color:#888;margin:0 0 20px;font-size:13px;">{{ generated }}</p>
+  {% for s in sections %}
+    <h3 style="margin:22px 0 10px;color:{{ theme.accent_text }};border-bottom:1px solid #333;padding-bottom:6px;">{{ s.title }}</h3>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      {% if s.headers and s.headers[0] %}
+      <tr>{% for h in s.headers %}<td style="color:#777;font-size:11px;text-transform:uppercase;padding:3px 6px 6px 0;">{{ h }}</td>{% endfor %}</tr>
+      {% endif %}
+      {% for r in s.rows %}
+      <tr>{% for c in r.cols %}<td style="color:#e0e0e0;padding:4px 6px 4px 0;border-top:1px solid #2a2a2a;font-size:14px;">{{ c }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table>
+    {% if s.footer %}<p style="color:#888;font-size:12.5px;margin:8px 0 0;">{{ s.footer }}</p>{% endif %}
+  {% endfor %}
+{% endblock %}

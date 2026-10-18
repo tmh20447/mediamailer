@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block content %}
+  {% if saved %}<div class="flash">Digest saved. Scheduler updated.</div>{% endif %}
+
+  {% for d in cfg.digests %}
+  <div class="card digest-card">
+    <form method="post" action="/digests/save" id="dform-{{ d.id }}">
+      <input type="hidden" name="id" value="{{ d.id }}">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+        <input type="text" name="name" value="{{ d.name }}" style="max-width:240px;font-weight:600;">
+        <label class="check" style="margin:0;"><input type="checkbox" class="tgl" name="enabled" {{ 'checked' if d.enabled }}> Enabled</label>
+        <span style="flex:1"></span>
+        <button type="button" class="btn secondary small" onclick="action('/action/test-digest/{{ d.id }}', null, this)">Test to me</button>
+        <button type="button" class="btn secondary small" onclick="action('/action/run-digest/{{ d.id }}', null, this)">Send now</button>
+        <a class="btn secondary small" href="/preview/digest/{{ d.id }}" target="_blank">Preview</a>
+      </div>
+
+      <div class="grid">
+        <div><label>Schedule</label>
+          <select name="schedule">
+            <option value="weekly" {{ 'selected' if d.schedule == 'weekly' }}>Weekly</option>
+            <option value="daily" {{ 'selected' if d.schedule == 'daily' }}>Daily</option>
+          </select></div>
+        <div><label>Day (weekly)</label>
+          <select name="day_of_week">
+            {% for day in ['mon','tue','wed','thu','fri','sat','sun'] %}
+            <option value="{{ day }}" {{ 'selected' if d.day_of_week == day }}>{{ day | capitalize }}</option>
+            {% endfor %}
+          </select></div>
+        <div><label>Hour (0–23)</label><input type="number" name="hour" min="0" max="23" value="{{ d.hour }}"></div>
+        <div><label>Minute</label><input type="number" name="minute" min="0" max="59" value="{{ d.minute }}"></div>
+        <div><label>Look back (days)</label><input type="number" name="lookback_days" min="1" value="{{ d.lookback_days }}"></div>
+      </div>
+      <div class="grid" style="margin-top:10px;">
+        <div><label>Subject ({server_name} is replaced)</label><input type="text" name="subject" value="{{ d.subject }}"></div>
+        <div><label>Intro line</label><input type="text" name="intro" value="{{ d.intro }}"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="include_posters" {{ 'checked' if d.include_posters }}> Include posters (hosted on Cloudinary — set it up in Settings → Connections; without it posters are omitted for security)</label>
+      <div class="grid" style="margin-top:10px;">
+        <div><label>Recipients</label>
+          <select name="recipients_mode">
+            <option value="all_users" {{ 'selected' if d.recipients_mode == 'all_users' }}>All Plex users with an email</option>
+            <option value="custom" {{ 'selected' if d.recipients_mode == 'custom' }}>Custom list</option>
+          </select></div>
+        <div><label>Custom recipients (comma-separated)</label>
+          <textarea name="custom_recipients">{{ d.custom_recipients | join(', ') }}</textarea></div>
+        <div><label>Exclude libraries (comma-separated names)</label>
+          <textarea name="libraries_exclude">{{ d.libraries_exclude | join(', ') }}</textarea></div>
+      </div>
+
+      <div class="section-title" style="margin-top:18px;">Sections <span class="hint" style="text-transform:none;letter-spacing:0;">drag order via ↑ ↓ · design what appears in this email</span></div>
+      <div id="sections-{{ d.id }}"></div>
+      <input type="hidden" name="sections_json" id="sections-json-{{ d.id }}">
+      <div class="actions">
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'recently_added')">+ Recently added</button>
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'server_stats')">+ Server stats</button>
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'library_totals')">+ Library totals</button>
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'books')">+ New books</button>
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'custom')">+ Custom text</button>
+      </div>
+
+      <div class="actions" style="margin-top:18px;">
+        <button class="btn" type="submit" onclick="serializeSections('{{ d.id }}')">Save digest</button>
+        <button type="button" class="btn secondary" onclick="if(confirm('Delete this digest?')) { document.getElementById('del-{{ d.id }}').submit(); }">Delete</button>
+      </div>
+    </form>
+    <form method="post" action="/digests/delete" id="del-{{ d.id }}" style="display:none;">
+      <input type="hidden" name="id" value="{{ d.id }}">
+    </form>
+  </div>
+  {% endfor %}
+
+  <form method="post" action="/digests/save">
+    <input type="hidden" name="sections_json" value='[{"type":"recently_added","title":"Recently Added","media":"all","limit":10}]'>
+    <input type="hidden" name="name" value="New Digest">
+    <button class="btn secondary" type="submit">+ Add another digest schedule</button>
+  </form>
+
+  <div class="card" style="margin-top:18px;">
+    <h2>Newsletter images <span class="hint">embedded inside emails — logos, banners, promos (png/jpg/gif/webp, max 3 MB)</span></h2>
+    <form method="post" action="/images/upload" enctype="multipart/form-data" class="actions" style="margin-bottom:14px;">
+      <input type="file" name="file" accept=".png,.jpg,.jpeg,.gif,.webp" style="max-width:320px;">
+      <button class="btn small">Upload</button>
+    </form>
+    {% if images %}
+    <div style="display:flex;gap:14px;flex-wrap:wrap;">
+      {% for img in images %}
+      <div style="text-align:center;">
+        <img src="/media/{{ img }}" style="height:70px;border-radius:8px;display:block;margin-bottom:6px;background:rgba(255,255,255,.06);padding:4px;">
+        <span class="muted" style="font-size:11px;">{{ img }}</span>
+        <form method="post" action="/images/delete" style="margin-top:4px;">
+          <input type="hidden" name="name" value="{{ img }}">
+          <button class="btn small secondary">Delete</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="muted" style="margin-top:12px;">Use as the email logo in <a href="/settings">Settings → Email appearance</a>, or attach to a "Custom text" section in any digest above.</p>
+    {% else %}
+    <p class="muted">No images yet.</p>
+    {% endif %}
+  </div>
+  <div style="height:30px;"></div>
+
+  <script>
+    const IMAGES = {{ images | tojson }};
+    const DIGEST_SECTIONS = {{ cfg.digests | map(attribute='sections') | list | tojson }};
+    const DIGEST_IDS = {{ cfg.digests | map(attribute='id') | list | tojson }};
+    const STAT_OPTIONS = [
+      ['top_movies','Most watched movies'], ['top_tv','Most watched shows'],
+      ['top_music','Most played artists'], ['top_users','Top users'],
+      ['top_platforms','Top platforms'], ['most_concurrent','Peak concurrent streams'],
+      ['other_stats','Other stats (requests + items added this week)']];
+    const TYPE_NAMES = {recently_added:'Recently added', server_stats:'Server stats', library_totals:'Library totals', books:'New books', custom:'Custom text'};
+
+    function sectionRow(did, s) {
+      const div = document.createElement('div');
+      div.className = 'section-block';
+      div.dataset.type = s.type;
+      let opts = '';
+      if (s.type === 'recently_added') {
+        const lim = (s.limit === undefined || s.limit === null) ? 10 : s.limit;
+        opts = '<label>Media</label><select class="s-media">' +
+          [['all','Everything'],['movies','Movies only'],['tv','TV only'],['music','Music only']]
+            .map(([v,l]) => `<option value="${v}" ${s.media===v?'selected':''}>${l}</option>`).join('') + '</select>' +
+          `<label style="margin-top:8px;">Max items per group (0 = no limit)</label><input type="number" class="s-limit" min="0" value="${lim}" style="max-width:120px;">`;
+      } else if (s.type === 'books') {
+        const blim = (s.limit === undefined || s.limit === null) ? 10 : s.limit;
+        opts = `<label>Max books (0 = no limit)</label><input type="number" class="s-limit" min="0" value="${blim}" style="max-width:120px;">`;
+      } else if (s.type === 'server_stats') {
+        const sel = s.stats || ['top_movies','top_tv','top_users'];
+        opts = '<label>Include stats</label>' + STAT_OPTIONS.map(([v,l]) =>
+          `<label class="check"><input type="checkbox" class="s-stat" value="${v}" ${sel.includes(v)?'checked':''}> ${l}</label>`).join('');
+      } else if (s.type === 'custom') {
+        opts = '<label>Image (optional, shown above the text)</label><select class="s-image"><option value="">No image</option>' +
+          IMAGES.map(i => `<option value="${i}" ${s.image===i?'selected':''}>${i}</option>`).join('') + '</select>' +
+          '<label style="margin-top:8px;">Text (HTML allowed)</label><textarea class="s-html">' + (s.html||'').replace(/</g,'&lt;') + '</textarea>';
+      }
+      div.innerHTML = `
+        <div class="shead">
+          <span class="stype">${TYPE_NAMES[s.type]}</span>
+          <input type="text" class="s-title" value="${(s.title||'').replace(/"/g,'&quot;')}" placeholder="Section title" style="max-width:220px;">
+          <button type="button" class="btn secondary small" onclick="moveSec(this,-1)">↑</button>
+          <button type="button" class="btn secondary small" onclick="moveSec(this,1)">↓</button>
+          <button type="button" class="btn secondary small" onclick="this.closest('.section-block').remove()">✕</button>
+        </div>${opts}`;
+      return div;
+    }
+    function addSection(did, type) {
+      const defaults = {recently_added:{type,title:'Recently Added',media:'all',limit:10},
+        server_stats:{type,title:'Server Stats',stats:['top_movies','top_tv','top_users']},
+        library_totals:{type,title:'Library Totals'}, books:{type,title:'New Books',limit:10}, custom:{type,title:'',html:''}};
+      document.getElementById('sections-' + did).appendChild(sectionRow(did, defaults[type]));
+    }
+    function moveSec(btn, dir) {
+      const blk = btn.closest('.section-block'), parent = blk.parentNode;
+      if (dir < 0 && blk.previousElementSibling) parent.insertBefore(blk, blk.previousElementSibling);
+      if (dir > 0 && blk.nextElementSibling) parent.insertBefore(blk.nextElementSibling, blk);
+    }
+    function serializeSections(did) {
+      const out = [];
+      document.querySelectorAll('#sections-' + did + ' .section-block').forEach(b => {
+        const s = { type: b.dataset.type, title: b.querySelector('.s-title').value };
+        if (s.type === 'recently_added') { s.media = b.querySelector('.s-media').value; s.limit = parseInt(b.querySelector('.s-limit').value || '10', 10); }
+        if (s.type === 'books') s.limit = parseInt(b.querySelector('.s-limit').value || '10', 10);
+        if (s.type === 'server_stats') s.stats = [...b.querySelectorAll('.s-stat:checked')].map(c => c.value);
+        if (s.type === 'custom') { s.html = b.querySelector('.s-html').value; s.image = b.querySelector('.s-image').value; }
+        out.push(s);
+      });
+      document.getElementById('sections-json-' + did).value = JSON.stringify(out);
+    }
+    DIGEST_IDS.forEach((did, i) => {
+      const holder = document.getElementById('sections-' + did);
+      (DIGEST_SECTIONS[i] || []).forEach(s => holder.appendChild(sectionRow(did, s)));
+    });
+  </script>
+{% endblock %}

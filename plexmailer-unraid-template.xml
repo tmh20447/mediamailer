@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>PlexMailer</Name>
+  <Repository>ghcr.io/tmh20447/plexmailer:latest</Repository>
+  <Registry>https://github.com/tmh20447/plexmailer/pkgs/container/plexmailer</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/tmh20447/plexmailer/issues</Support>
+  <Project>https://github.com/tmh20447/plexmailer</Project>
+  <Overview>Email newsletters and notifications for your Plex server and the apps around it. Recently-added digests, request updates, new-episode alerts, "forgotten in your library" reminders, inactivity warnings, a yearly Wrapped, welcome emails and admin health alerts, all sent through your own SMTP. Configured entirely from its web UI (with optional 2FA). Integrates with Plex, Tautulli, Overseerr/Jellyseerr, Sonarr/Radarr, Audiobookshelf, Kavita, Readarr-compatible book managers and Unraid.</Overview>
+  <Category>MediaServer:Other Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8484]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/tmh20447/plexmailer/main/plexmailer-unraid-template.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/tmh20447/plexmailer/main/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>An SMTP account to send mail from, and a Plex server (Tautulli recommended for watch history).</Requires>
+  <Config Name="WebUI Port" Target="8484" Default="8484" Mode="tcp" Description="Port for the PlexMailer web interface." Type="Port" Display="always" Required="true" Mask="false">8484</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/plexmailer" Mode="rw" Description="Settings, admin account, database, newsletter archive and images." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/plexmailer</Config>
+  <Config Name="Unraid state (optional)" Target="/unraid" Default="/var/local/emhttp" Mode="ro" Description="Read-only view of Unraid's array state, used for array/disk health alerts. Remove it if you are not on Unraid or don't want those alerts." Type="Path" Display="advanced" Required="false" Mask="false">/var/local/emhttp</Config>
+  <Config Name="Timezone" Target="TZ" Default="UTC" Description="Timezone used for schedules, e.g. America/New_York." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
+  <Config Name="Trusted reverse proxies (optional)" Target="PM_TRUSTED_PROXIES" Default="172.17.0.1/32" Description="Comma-separated IPs/CIDRs allowed to sign users in via forward-auth headers (Authentik). Only used together with the proxy secret below." Type="Variable" Display="advanced" Required="false" Mask="false">172.17.0.1/32</Config>
+  <Config Name="Reverse proxy secret (optional)" Target="PM_PROXY_SECRET" Default="" Description="Enables single sign-on through Authentik. Your proxy must send this value in an X-PlexMailer-Proxy header together with X-authentik-username. Leave blank to use PlexMailer's own login only." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+</Container>

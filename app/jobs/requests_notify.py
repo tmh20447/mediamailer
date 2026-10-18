@@ -1,0 +1,94 @@
+"""Overseerr webhook -> email to the requesting user.
+
+Point Overseerr at:  Settings -> Notifications -> Webhook
+  URL: http://<this-app>:8484/webhook/overseerr
+  JSON payload: use the default template (this app reads notification_type,
+  subject, message, image, and the request/requestedBy fields).
+"""
+from .. import db, emailmeta, mailer, userdir
+
+
+def handle_webhook(cfg: dict, payload: dict) -> dict:
+    if not cfg["requests"]["enabled"]:
+        return {"skipped": "requests notifications disabled"}
+
+    ntype = payload.get("notification_type", "")
+    if ntype == "TEST_NOTIFICATION":
+        db.applog("info", "Received Overseerr test notification")
+        return {"ok": "test received"}
+    if ntype not in cfg["requests"]["notify_on"]:
+        return {"skipped": f"{ntype} not in notify_on"}
+
+    media_title = payload.get("subject") or "Your request"
+    poster = payload.get("image")
+    badge = emailmeta.BADGE.get(ntype, "#e5a00d")
+    headline = emailmeta.text(cfg, "request", f"{ntype}_headline",
+                              media_title=media_title)
+    # A customized message overrides whatever Overseerr sent; otherwise prefer
+    # Overseerr's own text, falling back to our default.
+    if emailmeta.is_customized(cfg, "request", f"{ntype}_message"):
+        message = emailmeta.text(cfg, "request", f"{ntype}_message",
+                                 media_title=media_title, headline=headline)
+    else:
+        message = payload.get("message") or emailmeta.text(
+            cfg, "request", f"{ntype}_message",
+            media_title=media_title, headline=headline)
+
+    # Find requester email: webhook payload -> unified user directory fallback
+    req = payload.get("request") or {}
+    requested_by = (req.get("requestedBy_email")
+                    or (payload.get("requestedBy") or {}).get("email"))
+    username = (req.get("requestedBy_username")
+                or (payload.get("requestedBy") or {}).get("username")
+                or (payload.get("requestedBy") or {}).get("plexUsername"))
+
+    if not requested_by and username:
+        for u in userdir.get_users(cfg):
+            if u["username"].lower() == str(username).lower() and u["email"]:
+                requested_by = u["email"]
+                break
+
+    if not requested_by:
+        db.applog("warn", f"Overseerr webhook {ntype} for '{media_title}': no requester email found")
+        return {"error": "no requester email"}
+
+    server_name = cfg.get("server_name", "Plex")
+    html = mailer.render(
+        "request.html",
+        server_name=server_name,
+        theme=emailmeta.theme_for(cfg, f"request_{ntype}"),
+        headline=headline,
+        media_title=media_title,
+        status_label=headline,
+        badge_color=badge,
+        message=message,
+        poster=poster,
+        footer_note="You're receiving this because you made a request on Overseerr.",
+    )
+    bcc = cfg["admin"]["admin_emails"] if cfg["requests"].get("bcc_admin") else None
+    subject = emailmeta.request_subject(cfg, ntype, headline=headline, media_title=media_title)
+    ok = mailer.send(cfg, "request", requested_by, subject, html, bcc=bcc)
+    return {"sent": ok, "to": requested_by}
+
+
+def forward(cfg: dict, payload: dict) -> None:
+    """Relay the raw Seerr webhook to another receiver (e.g. Home Assistant).
+
+    Seerr/Overseerr only supports one webhook URL, so PlexMailer takes it and
+    passes every event on unchanged. Runs in a thread so a slow or dead
+    receiver never delays the email.
+    """
+    url = (cfg.get("requests", {}).get("forward_url") or "").strip()
+    if not url:
+        return
+    import threading
+
+    import httpx
+
+    def _go():
+        try:
+            httpx.post(url, json=payload, timeout=10)
+        except Exception as e:  # noqa: BLE001
+            db.applog("warn", f"Webhook relay failed: {e}")
+
+    threading.Thread(target=_go, daemon=True).start()

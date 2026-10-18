@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2 style="margin:0 0 14px;color:#fff;">{{ title }}</h2>
+  <p style="color:{{ theme.accent_text }};font-weight:bold;margin:0 0 8px;">{{ book_title }}</p>
+  <p style="color:#aaa;margin:0 0 12px;">by {{ author }}</p>
+  <p>{{ body | nl2br }}</p>
+{% endblock %}

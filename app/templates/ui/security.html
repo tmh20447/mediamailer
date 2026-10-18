@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Account <span class="hint">signed in as {{ username }}</span></h2>
+    {% if error %}<div class="flash" style="border-color:var(--red);color:var(--red);background:rgba(229,57,53,.12);">{{ error }}</div>{% endif %}
+    {% if pw_changed %}<div class="flash">Password changed.</div>{% endif %}
+    <form method="post" action="/security/password">
+      <div class="grid">
+        <div><label>Current password</label><input type="password" name="current" autocomplete="current-password"></div>
+        <div><label>New password</label><input type="password" name="new" autocomplete="new-password"></div>
+        <div><label>Confirm new</label><input type="password" name="confirm" autocomplete="new-password"></div>
+      </div>
+      <button class="btn secondary" style="margin-top:12px;">Change password</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Two-factor authentication
+      {% if totp_enabled %}<span class="pill up">enabled</span>{% else %}<span class="pill na">off</span>{% endif %}
+    </h2>
+
+    {% if backup_codes %}
+      <div class="flash">2FA is now enabled. Save these backup codes — they are shown <strong>only once</strong>. Each works one time if you lose your authenticator.</div>
+      <pre class="codes">{% for c in backup_codes %}{{ c }}
+{% endfor %}</pre>
+
+    {% elif pending_secret %}
+      <p>Scan this QR with your authenticator app (Google Authenticator, Aegis, 1Password, ...), then enter the 6-digit code to confirm:</p>
+      <div id="qr" style="background:#fff;padding:12px;width:fit-content;border-radius:8px;margin:12px 0;"></div>
+      <p class="muted">Or enter manually: <code>{{ pending_secret }}</code></p>
+      <form method="post" action="/security/2fa/confirm">
+        <div class="grid">
+          <div><label>Code from app</label><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></div>
+        </div>
+        <button class="btn" style="margin-top:12px;">Confirm & enable</button>
+      </form>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+      <script>new QRCode(document.getElementById('qr'), { text: {{ otpauth | tojson }}, width: 180, height: 180 });</script>
+
+    {% elif totp_enabled %}
+      <p class="muted">Backup codes remaining: {{ backup_count }}</p>
+      <form method="post" action="/security/2fa/disable">
+        <div class="grid">
+          <div><label>Authenticator or backup code</label><input type="text" name="code" inputmode="numeric"></div>
+        </div>
+        <button class="btn secondary" style="margin-top:12px;">Disable 2FA</button>
+      </form>
+
+    {% else %}
+      <p class="muted">Add a second factor so a password alone isn't enough to get in.</p>
+      <form method="post" action="/security/2fa/start">
+        <button class="btn">Enable 2FA</button>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

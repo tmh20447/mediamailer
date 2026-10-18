@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+{% set accent = theme.accent if theme and theme.accent else '#e5a00d' %}
+{% set bg = theme.bg if theme and theme.bg else '#141414' %}
+{% set card = theme.card_bg if theme and theme.card_bg else '#1f1f1f' %}
+{% set header_title = (theme.header_title if theme and theme.header_title else server_name) %}
+{% set fg = theme.accent_fg if theme and theme.accent_fg else '#141414' %}
+<body style="margin:0;padding:0;background:{{ bg }};font-family:Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{{ bg }};">
+<tr><td align="center" style="padding:24px 12px;">
+  <table role="presentation" width="800" cellpadding="0" cellspacing="0" style="max-width:800px;width:100%;background:{{ card }};border-radius:12px;overflow:hidden;">
+    <tr><td align="{{ theme.header_align if theme and theme.header_align else 'left' }}" style="background:{{ accent }};padding:{{ '12px 28px' if theme and theme.logo_image else '18px 28px' }};">
+      {% if theme and theme.logo_image %}
+      <img src="cid:{{ theme.logo_image }}" alt="{{ header_title }}" style="max-height:52px;vertical-align:middle;display:inline-block;">
+      {%- if theme.header_title %}<span style="font-size:19px;font-weight:bold;color:{{ fg }};vertical-align:middle;margin-left:14px;">{{ theme.header_title }}</span>{% endif %}
+      {% else %}
+      <span style="font-size:20px;font-weight:bold;color:{{ fg }};">{{ header_title }}</span>
+      {% endif %}
+    </td></tr>
+    {% if theme and theme.banner_image %}
+    <tr><td style="padding:0;line-height:0;"><img src="cid:{{ theme.banner_image }}" width="800" alt="" style="width:100%;max-width:800px;height:auto;display:block;border:0;"></td></tr>
+    {% endif %}
+    <tr><td style="padding:28px;color:#e0e0e0;font-size:15px;line-height:1.6;">
+      {% block content %}{% endblock %}
+      {% if theme and theme.button_text and theme.button_url %}
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px;">
+        <tr><td style="background:{{ accent }};border-radius:8px;">
+          <a href="{{ theme.button_url }}" style="display:inline-block;padding:12px 24px;color:{{ fg }};font-weight:bold;font-size:15px;text-decoration:none;">{{ theme.button_text }}</a>
+        </td></tr>
+      </table>
+      {% endif %}
+    </td></tr>
+    <tr><td style="padding:16px 28px;border-top:1px solid #333;color:#777;font-size:12px;">
+      {{ (theme.footer_text if theme and theme.footer_text else none) or footer_note | default("You're receiving this because you have access to this Plex server.") }}
+      {% if prefs_url %} · <a href="{{ prefs_url }}" style="color:#999;">Manage email preferences</a>{% endif %}
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

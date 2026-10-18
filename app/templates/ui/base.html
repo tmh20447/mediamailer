@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlexMailer</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <span class="brand">✉️ PlexMailer</span>
+    <a class="link {{ 'active' if page == 'dashboard' }}" href="/">Dashboard</a>
+    <a class="link {{ 'active' if page == 'digests' }}" href="/digests">Digests</a>
+    <a class="link {{ 'active' if page == 'emails' }}" href="/emails">Emails</a>
+    <a class="link {{ 'active' if page == 'settings' }}" href="/settings">Settings</a>
+    <a class="link {{ 'active' if page == 'stats' }}" href="/stats">Stats</a>
+    <a class="link {{ 'active' if page == 'users' }}" href="/users">Users</a>
+    <a class="link {{ 'active' if page == 'follows' }}" href="/follows">Follows</a>
+    <a class="link {{ 'active' if page == 'archive' }}" href="/archive">Archive</a>
+    <a class="link {{ 'active' if page == 'logs' }}" href="/logs">Logs</a>
+    <span style="flex:1"></span>
+    <a class="link {{ 'active' if page == 'security' }}" href="/security">Account</a>
+    <a class="link" href="/logout">Logout</a>
+  </nav>
+  <div class="wrap">
+    {% block content %}{% endblock %}
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+  <script>
+    function toast(ok, message, sticky) {
+      const t = document.createElement('div');
+      t.className = 'toast ' + (ok ? 'ok' : 'err');
+      t.innerHTML = '<span class="ticon">' + (ok ? '✓' : '✕') + '</span><span>' +
+        String(message).replace(/</g, '&lt;') + '</span><button class="tclose">×</button>';
+      t.querySelector('.tclose').onclick = () => t.remove();
+      document.getElementById('toasts').appendChild(t);
+      if (!sticky) setTimeout(() => { t.classList.add('fade'); setTimeout(() => t.remove(), 400); }, 6000);
+    }
+    async function action(url, body, btn) {
+      if (btn) { btn.disabled = true; btn.dataset.orig = btn.textContent; btn.textContent = '…'; }
+      try {
+        const opts = { method: 'POST' };
+        if (body instanceof FormData) { opts.body = body; }
+        else if (body) { opts.headers = {'Content-Type': 'application/json'}; opts.body = JSON.stringify(body); }
+        const r = await fetch(url, opts);
+        const data = await r.json().catch(() => ({ ok: false, message: 'Unexpected response (' + r.status + ')' }));
+        toast(data.ok !== false, data.message || JSON.stringify(data), data.ok === false);
+        if (data.reload) setTimeout(() => location.reload(), 900);
+      } catch (e) {
+        toast(false, 'Request failed: ' + e, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = btn.dataset.orig; }
+      }
+    }
+    function testEmail(btn) {
+      const to = document.getElementById('test-email-to');
+      const fd = new FormData();
+      if (to && to.value) fd.append('to', to.value);
+      action('/action/test-email', fd, btn);
+    }
+    function testConn(service, ids, btn) {
+      const body = {};
+      for (const [k, id] of Object.entries(ids)) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        body[k] = el.type === 'checkbox' ? el.checked : el.value;
+      }
+      action('/api/test/' + service, body, btn);
+    }
+  </script>
+  <script>
+    // Secrets stay masked; the eye only reveals what you type in this browser.
+    document.querySelectorAll('input[type=password]').forEach(function (inp) {
+      if (inp.closest('.pw-wrap')) return;
+      var w = document.createElement('span'); w.className = 'pw-wrap';
+      inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-eye';
+      b.title = 'Show / hide'; b.setAttribute('aria-label', 'Show or hide');
+      b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+      b.onclick = function () { inp.type = inp.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); };
+      w.appendChild(b);
+      if (!inp.getAttribute('autocomplete')) inp.setAttribute('autocomplete', 'new-password');
+      inp.setAttribute('spellcheck', 'false');
+    });
+  </script>
+</body>
+</html>

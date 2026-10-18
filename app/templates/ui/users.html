@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Users <span class="hint">merged from Tautulli + Overseerr; edit to override email or opt out</span></h2>
+    {% if users %}
+    <table class="data">
+      <tr><th>User</th><th>Email</th><th>Linked in</th><th>Last seen</th><th>Digest</th><th>Calendar</th><th>Inactivity</th><th></th></tr>
+      {% for u in users %}
+      <tr>
+        <form method="post" action="/users/save">
+        <td><strong>{{ u.friendly_name }}</strong><br><span class="muted">{{ u.username }}</span>
+          <input type="hidden" name="username" value="{{ u.username }}"></td>
+        <td><input type="email" name="email" value="{{ u.email }}" placeholder="no email">
+          {% if u.email and u.email_source %}<br><span class="muted" style="font-size:11px;">email from {{ u.email_source }}</span>{% endif %}</td>
+        <td>{% for s in u.sources %}<span class="pill na" style="margin:1px;">{{ s }}</span>{% endfor %}</td>
+        <td class="muted">{{ human_ago(u.last_seen) }}
+          {% set st = inact.get(u.username) %}
+          {% if st and st.flagged_for_removal %}<br><span class="pill down">flagged</span>
+          {% elif st and st.warn_count %}<br><span class="pill warn">warned ×{{ st.warn_count }}</span>{% endif %}
+        </td>
+        <td><label class="check"><input type="checkbox" name="digest_optout" {{ 'checked' if u.digest_optout }}> opt-out</label></td>
+        <td><label class="check"><input type="checkbox" name="calendar_optout" {{ 'checked' if u.calendar_optout }}> opt-out</label></td>
+        <td><label class="check"><input type="checkbox" name="inactivity_optout" {{ 'checked' if u.inactivity_optout }}> opt-out</label></td>
+        <td><button class="btn small secondary">Save</button></td>
+        </form>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">No users found. Configure Tautulli (and optionally Overseerr) in <a href="/settings">Settings</a> first.</p>
+    {% endif %}
+  </div>
+{% endblock %}

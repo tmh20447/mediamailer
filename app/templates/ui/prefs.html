@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ server_name }} — Email preferences</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="wrap" style="max-width:440px;margin-top:8vh;">
+    <div class="card auth-card">
+      <h2>Email preferences</h2>
+      <p class="muted">Hey {{ username }} — choose which {{ server_name }} emails you get. No account needed; this link is yours.</p>
+      {% if saved %}<div class="flash">Preferences saved. You can close this page.</div>{% endif %}
+      <form method="post" action="/prefs">
+        <input type="hidden" name="t" value="{{ token }}">
+        <label class="check"><input type="checkbox" class="tgl" name="digest_optout" {{ 'checked' if digest_optout }}> Stop the new-content newsletters</label>
+        <label class="check"><input type="checkbox" class="tgl" name="calendar_optout" {{ 'checked' if calendar_optout }}> Stop the weekly release calendar</label>
+        <label class="check"><input type="checkbox" class="tgl" name="inactivity_optout" {{ 'checked' if inactivity_optout }}> Stop inactivity reminders</label>
+        <p class="muted" style="font-size:12px;">Outage notices can't be disabled — they're rare and only sent when the server is down.</p>
+        <button class="btn" style="width:100%;margin-top:10px;">Save preferences</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

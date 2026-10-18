@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2 style="margin:0 0 14px;color:{{ '#34d399' if recovered else '#f5c04a' }};">{{ headline }}</h2>
+  <p>{{ message | nl2br }}</p>
+{% endblock %}

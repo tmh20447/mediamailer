@@ -1,0 +1,1149 @@
+"""PlexMailer — unified email notifications for your Plex stack."""
+import json
+import os
+import secrets
+import smtplib
+from datetime import datetime
+
+from fastapi import FastAPI, Request, UploadFile
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
+                               RedirectResponse)
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import auth, config, db, emailmeta, mailer, scheduler, userdir
+from .integrations import unraid
+from .integrations.arr import Arr
+from .integrations.audiobookshelf import Audiobookshelf
+from .integrations.bindery import Bindery
+from .integrations.bookshelf import Bookshelf
+from .integrations.kavita import Kavita
+from .integrations.organizr import Organizr
+from .integrations.overseerr import Overseerr
+from .integrations.shelfarr import Shelfarr
+from .integrations.plexping import plex_server_name, plex_up
+from .integrations.tautulli import Tautulli
+from .jobs import (arr_jobs, books as books_job, digest,
+                   follows as follows_job, forgotten as forgotten_job, health,
+                   inactivity, reports, requests_notify, stats as stats_job,
+                   status_monitor, welcome, wrapped)
+
+app = FastAPI(title="PlexMailer")
+app.add_middleware(auth.AuthMiddleware)
+BASE = os.path.dirname(__file__)
+app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
+templates = Jinja2Templates(directory=os.path.join(BASE, "templates", "ui"))
+templates.env.filters["ts"] = lambda t: datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S") if t else "—"
+app.include_router(auth.router)
+from . import emails_ui  # noqa: E402  (per-email editor; registered before the legacy /emails page)
+app.include_router(emails_ui.router)
+
+
+@app.on_event("startup")
+def _startup():
+    db.applog("info", "PlexMailer started")
+    scheduler.start()
+
+
+def ctx(request: Request, page: str, **extra):
+    return {"request": request, "page": page, "cfg": config.load(), **extra}
+
+
+# ---------- Pages ----------
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request):
+    cfg = config.load()
+    smtp_ok = bool(cfg["smtp"]["host"] and cfg["smtp"]["from_email"])
+    return templates.TemplateResponse("dashboard.html", ctx(
+        request, "dashboard",
+        smtp_ok=smtp_ok,
+        jobs=scheduler.jobs_summary(),
+        emails=db.recent_emails(15),
+        flagged=[r for r in db.all_inactivity() if r["flagged_for_removal"]],
+        webhook_ts=db.kv_ts("webhook:overseerr"),
+    ))
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings(request: Request, saved: int = 0):
+    return templates.TemplateResponse("settings.html", ctx(
+        request, "settings", saved=saved, images=mailer.list_images()))
+
+
+@app.get("/digests", response_class=HTMLResponse)
+def digests_page(request: Request, saved: int = 0):
+    return templates.TemplateResponse("digests.html", ctx(
+        request, "digests", saved=saved, images=mailer.list_images()))
+
+
+# ---------- Newsletter images ----------
+
+ALLOWED_IMG = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+MAX_IMG_BYTES = 3 * 1024 * 1024
+
+
+@app.post("/images/upload")
+async def images_upload(file: UploadFile):
+    name = os.path.basename(file.filename or "").replace(" ", "_")
+    if not name or not name.lower().endswith(ALLOWED_IMG):
+        return RedirectResponse("/digests", status_code=303)
+    data = await file.read()
+    if len(data) > MAX_IMG_BYTES:
+        return RedirectResponse("/digests", status_code=303)
+    os.makedirs(mailer.IMAGES_DIR, exist_ok=True)
+    with open(os.path.join(mailer.IMAGES_DIR, name), "wb") as f:
+        f.write(data)
+    db.applog("info", f"Image uploaded: {name} ({len(data) // 1024} KB)")
+    return RedirectResponse("/digests", status_code=303)
+
+
+@app.post("/images/delete")
+async def images_delete(request: Request):
+    form = await request.form()
+    name = os.path.basename(str(form.get("name", "")))
+    path = os.path.join(mailer.IMAGES_DIR, name)
+    if name and os.path.isfile(path):
+        os.remove(path)
+    return RedirectResponse("/digests", status_code=303)
+
+
+@app.get("/media/{name}")
+def media(name: str):
+    path = os.path.join(mailer.IMAGES_DIR, os.path.basename(name))
+    if os.path.isfile(path):
+        return FileResponse(path)
+    return JSONResponse({"error": "not found"}, status_code=404)
+
+
+@app.get("/users", response_class=HTMLResponse)
+def users_page(request: Request):
+    cfg = config.load()
+    users = userdir.get_users(cfg)
+    inact = {r["username"]: r for r in db.all_inactivity()}
+    return templates.TemplateResponse("users.html", ctx(
+        request, "users", users=users, inact=inact,
+        human_ago=inactivity.human_ago,
+    ))
+
+
+@app.get("/follows", response_class=HTMLResponse)
+def follows_page(request: Request):
+    cfg = config.load()
+    return templates.TemplateResponse("follows.html", ctx(
+        request, "follows",
+        follows=db.follows_all(),
+        users=[u for u in userdir.get_users(cfg)],
+    ))
+
+
+@app.post("/follows/add")
+async def follows_add(request: Request):
+    form = await request.form()
+    uname = str(form.get("username", "")).strip()
+    show = str(form.get("show_title", "")).strip()
+    if uname and show:
+        db.follow_add(uname, show)
+    return RedirectResponse("/follows", status_code=303)
+
+
+@app.post("/follows/remove")
+async def follows_remove(request: Request):
+    form = await request.form()
+    try:
+        db.follow_remove(int(form.get("id", 0)))
+    except (TypeError, ValueError):
+        pass
+    return RedirectResponse("/follows", status_code=303)
+
+
+@app.get("/archive", response_class=HTMLResponse)
+def archive_page(request: Request):
+    return templates.TemplateResponse("archive.html", ctx(
+        request, "archive", newsletters=db.newsletters_list()))
+
+
+@app.get("/public/newsletters", response_class=HTMLResponse)
+def public_newsletters(request: Request):
+    cfg = config.load()
+    return templates.TemplateResponse("public_list.html", {
+        "request": request,
+        "server_name": cfg.get("server_name", "Plex"),
+        "accent": cfg["email_theme"].get("accent", "#e5a00d"),
+        "newsletters": db.newsletters_list(100),
+    })
+
+
+@app.get("/public/newsletters/{nid}", response_class=HTMLResponse)
+def public_newsletter_view(nid: int):
+    row = db.newsletter_get(nid)
+    if not row:
+        return HTMLResponse("<pre>Not found</pre>", status_code=404)
+    path = os.path.join(digest.NEWSLETTER_DIR, os.path.basename(row["filename"]))
+    if not os.path.isfile(path):
+        return HTMLResponse("<pre>Newsletter file missing</pre>", status_code=404)
+    with open(path, encoding="utf-8") as f:
+        return HTMLResponse(f.read())
+
+
+# ---------- Self-serve email preferences (signed links, no login) ----------
+
+@app.get("/prefs", response_class=HTMLResponse)
+def prefs_page(request: Request, t: str = ""):
+    username = auth.prefs_username(t)
+    if not username:
+        return HTMLResponse("<pre>This preferences link is invalid or expired.</pre>", status_code=403)
+    cfg = config.load()
+    ov = cfg["user_overrides"].get(username, {})
+    return templates.TemplateResponse("prefs.html", {
+        "request": request, "username": username, "token": t,
+        "server_name": cfg.get("server_name", "Plex"),
+        "digest_optout": ov.get("digest_optout", False),
+        "calendar_optout": ov.get("calendar_optout", False),
+        "inactivity_optout": ov.get("inactivity_optout", False),
+        "saved": False,
+    })
+
+
+@app.post("/prefs", response_class=HTMLResponse)
+async def prefs_save(request: Request):
+    form = await request.form()
+    t = str(form.get("t", ""))
+    username = auth.prefs_username(t)
+    if not username:
+        return HTMLResponse("<pre>This preferences link is invalid or expired.</pre>", status_code=403)
+    cfg = config.load()
+    ov = cfg["user_overrides"].setdefault(username, {})
+    ov["digest_optout"] = form.get("digest_optout") == "on"
+    ov["calendar_optout"] = form.get("calendar_optout") == "on"
+    ov["inactivity_optout"] = form.get("inactivity_optout") == "on"
+    config.save(cfg)
+    db.applog("info", f"{username} updated email preferences via self-serve link")
+    return templates.TemplateResponse("prefs.html", {
+        "request": request, "username": username, "token": t,
+        "server_name": cfg.get("server_name", "Plex"),
+        "digest_optout": ov["digest_optout"],
+        "calendar_optout": ov["calendar_optout"],
+        "inactivity_optout": ov["inactivity_optout"],
+        "saved": True,
+    })
+
+
+# ---------- Config backup / restore ----------
+
+@app.get("/backup/export")
+def backup_export():
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in ("config.json", "auth.json"):
+            p = os.path.join(config.CONFIG_DIR, name)
+            if os.path.isfile(p):
+                z.write(p, name)
+    buf.seek(0)
+    from fastapi.responses import Response
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    return Response(buf.read(), media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename=plexmailer-backup-{stamp}.zip"})
+
+
+@app.post("/backup/restore")
+async def backup_restore(file: UploadFile):
+    import io
+    import zipfile
+    data = await file.read()
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = set(z.namelist())
+            if "config.json" not in names:
+                return JSONResponse({"ok": False, "message": "Not a PlexMailer backup (config.json missing)."})
+            for name in ("config.json", "auth.json"):
+                if name in names:
+                    content = z.read(name)
+                    json.loads(content)  # validate
+                    with open(os.path.join(config.CONFIG_DIR, name), "wb") as f:
+                        f.write(content)
+                    os.chmod(os.path.join(config.CONFIG_DIR, name), 0o600)
+    except (zipfile.BadZipFile, json.JSONDecodeError) as e:
+        return JSONResponse({"ok": False, "message": f"Restore failed: {e}"})
+    scheduler.reschedule()
+    return JSONResponse({"ok": True, "message": "Backup restored. Note: encrypted secrets only decrypt if the .secret file is the same — on a fresh install, re-enter API keys.", "reload": True})
+
+
+@app.get("/logs", response_class=HTMLResponse)
+def logs_page(request: Request):
+    return templates.TemplateResponse("logs.html", ctx(
+        request, "logs", emails=db.recent_emails(200), logs=db.recent_logs(200)))
+
+
+@app.get("/stats", response_class=HTMLResponse)
+def stats_page(request: Request, months: int = 0, days: int = 0):
+    cfg = config.load()
+    st = cfg.get("stats", {})
+    months = months or int(st.get("forgotten_months") or 12)
+    days = days or int(st.get("leaderboard_days") or 30)
+    limit = int(st.get("list_limit") or 25)
+    configured = bool(cfg["tautulli"]["url"] and cfg["tautulli"]["api_key"])
+    return templates.TemplateResponse("stats.html", ctx(
+        request, "stats",
+        configured=configured,
+        months=months, days=days,
+        forgotten=stats_job.forgotten_media(cfg, months=months, limit=limit) if configured else [],
+        never=stats_job.never_watched(cfg, min_age_days=int(st.get("never_watched_min_age_days") or 30),
+                                      limit=limit) if configured else [],
+        reclaim=stats_job.reclaimable(cfg, months=months) if configured else {},
+        board=stats_job.leaderboard(cfg, days=days,
+                                    limit=int(st.get("leaderboard_limit") or 10)) if configured else {},
+        growth=stats_job.growth(cfg, weeks=int(st.get("growth_weeks") or 12)) if configured else [],
+        acct=stats_job.request_accountability(
+            cfg, days=int(st.get("accountability_days") or 0) or None) if configured else {},
+        books=books_job.totals(cfg),
+        rem=forgotten_job.summary(cfg),
+        breakdown=forgotten_job.per_user(cfg),
+        upcoming=forgotten_job.upcoming(cfg, limit=limit),
+        sent_reminders=db.reminders_sent(limit=limit),
+        optouts=db.reminder_optout_all(),
+    ))
+
+
+@app.post("/action/run-forgotten")
+def action_run_forgotten():
+    return JSONResponse(forgotten_job.run(config.load(), force=True))
+
+
+@app.post("/action/sync-forgotten")
+def action_sync_forgotten():
+    cfg = config.load()
+    a = forgotten_job.sync(cfg)
+    b = forgotten_job.refresh_watched(cfg)
+    if a.get("error"):
+        return JSONResponse({"ok": False, "message": a["error"]})
+    return JSONResponse({"ok": True, "message":
+                         f"Synced {a.get('synced', 0)} requests; "
+                         f"{b.get('updated', 0)} newly marked watched."})
+
+
+@app.post("/action/forgotten-skip/{rid}")
+def action_forgotten_skip(rid: int):
+    db.reminder_skip(rid, True)
+    return JSONResponse({"ok": True, "message": "Skipped — it won't be reminded about."})
+
+
+@app.post("/action/forgotten-unsubscribe")
+async def action_forgotten_unsub(request: Request):
+    body = await request.json()
+    email = str(body.get("email", "")).strip()
+    if not email:
+        return JSONResponse({"ok": False, "message": "Enter an email address."})
+    if body.get("remove"):
+        db.reminder_optout_remove(email)
+        return JSONResponse({"ok": True, "message": f"{email} resubscribed."})
+    db.reminder_optout_add(email)
+    return JSONResponse({"ok": True, "message": f"{email} will not get reminders."})
+
+
+@app.post("/action/refresh-stats")
+def action_refresh_stats():
+    stats_job.clear_cache()
+    return JSONResponse({"ok": True, "message": "Stats cache cleared — reload the page."})
+
+
+@app.get("/preview/digest/{did}", response_class=HTMLResponse)
+def preview_digest(did: str):
+    cfg = config.load()
+    for d in cfg.get("digests", []):
+        if d["id"] == did:
+            try:
+                _, html = digest.render_digest(cfg, d)
+                return HTMLResponse(html.replace('src="cid:', 'src="/media/'))
+            except Exception as e:  # noqa: BLE001
+                return HTMLResponse(f"<pre>Could not build digest preview: {e}</pre>", status_code=500)
+    return HTMLResponse("<pre>Digest not found</pre>", status_code=404)
+
+
+@app.get("/preview/inactivity", response_class=HTMLResponse)
+def preview_inactivity():
+    return preview_email("inactivity")
+
+
+# ---------- Email text editor + previews ----------
+
+@app.get("/emails", response_class=HTMLResponse)
+def emails_page(request: Request, saved: int = 0):
+    cfg = config.load()
+    return templates.TemplateResponse("emails.html", ctx(
+        request, "emails", saved=saved,
+        kinds=emailmeta.KINDS,
+        values=emailmeta.values_for(cfg),
+        statuses=emailmeta.REQUEST_STATUSES,
+    ))
+
+
+@app.post("/emails/save")
+async def emails_save(request: Request):
+    form = await request.form()
+    cfg = config.load()
+    for k in emailmeta.KINDS:
+        for fd in k["fields"]:
+            name = f"{k['kind']}__{fd['key']}"
+            if name in form:
+                emailmeta.set_value(cfg, k["kind"], fd["key"], str(form[name]))
+    config.save(cfg)
+    return RedirectResponse("/emails?saved=1", status_code=303)
+
+
+@app.get("/preview/email/{kind}", response_class=HTMLResponse)
+def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down"):
+    cfg = config.load()
+    theme = cfg.get("email_theme", {})
+    sn = cfg.get("server_name", "Plex")
+    name = "Alex"
+
+    def E(k, key, **v):
+        return emailmeta.text(cfg, k, key, **v)
+
+    try:
+        if kind == "welcome":
+            html = mailer.render(
+                "welcome.html", server_name=sn, theme=theme, friendly_name=name,
+                title=E("welcome", "title", friendly_name=name),
+                message=E("welcome", "message", friendly_name=name),
+                prefs_url="#",
+                footer_note="You're receiving this because you were just given access to this Plex server.")
+        elif kind == "goodbye":
+            html = mailer.render(
+                "goodbye.html", server_name=sn, theme=theme, friendly_name=name,
+                title=E("goodbye", "title", friendly_name=name),
+                message=E("goodbye", "message", friendly_name=name),
+                footer_note="Access notice.")
+        elif kind == "inactivity":
+            seen = "34 days ago (Jul 07, 2026)"
+            html = mailer.render(
+                "inactivity.html", server_name=sn, theme=theme, friendly_name=name,
+                title=E("inactivity", "title", friendly_name=name),
+                message=E("inactivity", "message", friendly_name=name, last_seen=seen),
+                last_seen_human=seen,
+                footer_note="You're receiving this because you have access to this Plex server.")
+        elif kind == "request":
+            if status not in emailmeta.BADGE:
+                status = "MEDIA_AVAILABLE"
+            media_title = "Dune: Part Two (2024)"
+            headline = E("request", f"{status}_headline", media_title=media_title)
+            html = mailer.render(
+                "request.html", server_name=sn, theme=theme,
+                headline=headline, media_title=media_title,
+                status_label=headline, badge_color=emailmeta.BADGE[status],
+                message=E("request", f"{status}_message",
+                          media_title=media_title, headline=headline),
+                poster=None,
+                footer_note="You're receiving this because you made a request on Overseerr.")
+        elif kind == "new_episode":
+            tvars = dict(friendly_name=name, show="Severance",
+                         ep_label="S2E5", ep_title="Trojan's Horse")
+            html = mailer.render(
+                "new_episode.html", server_name=sn, theme=theme,
+                friendly_name=name, show="Severance", ep_label="S2E5",
+                ep_title="Trojan's Horse",
+                title=E("new_episode", "title", **tvars),
+                body=E("new_episode", "body", **tvars),
+                summary="Mark and the team grapple with the fallout of a shocking discovery on the severed floor.",
+                footer_note="You follow Severance — manage follows with your server admin.")
+        elif kind == "calendar":
+            html = mailer.render(
+                "calendar.html", server_name=sn, theme=theme,
+                title=E("calendar", "title"),
+                episodes=[
+                    {"show": "Severance", "ep": "S2E6", "title": "Attila", "date": "2026-08-11"},
+                    {"show": "The Bear", "ep": "S4E3", "title": "Doors", "date": "2026-08-13"},
+                    {"show": "Fallout", "ep": "S2E1", "title": "The Rules", "date": "2026-08-15"},
+                ],
+                movies=[
+                    {"title": "Dune: Part Three", "year": 2026, "date": "2026-08-12"},
+                    {"title": "The Batman Part II", "year": 2026, "date": "2026-08-14"},
+                ],
+                prefs_url="#",
+                footer_note="Weekly release calendar — what's coming to the server this week.")
+        elif kind == "wrapped":
+            period = "this month"
+            tvars = dict(friendly_name=name, period=period)
+            html = mailer.render(
+                "wrapped.html", server_name=sn, theme=theme, friendly_name=name,
+                title=E("wrapped", "title", **tvars),
+                intro=E("wrapped", "intro", **tvars),
+                period_label=period,
+                stats={"hours": 42.5, "plays": 87,
+                       "top_shows": [("Severance", 12), ("The Bear", 9), ("Fallout", 6)],
+                       "top_movies": [("Dune: Part Two", 2), ("Oppenheimer", 1)]},
+                prefs_url="#",
+                footer_note="Your personal recap — only you receive these numbers.")
+        elif kind == "outage":
+            which = which if which in ("down", "up") else "down"
+            svc = cfg["status_monitor"].get("external_name") or sn
+            html = mailer.render(
+                "outage.html", server_name=sn, theme=theme,
+                headline=E("outage", f"{which}_subject", name=svc),
+                message=E("outage", f"{which}_message", name=svc),
+                recovered=which == "up",
+                footer_note="Service status notice — you're receiving this because you have access to this server.")
+        elif kind == "report":
+            html = mailer.render(
+                "report.html", server_name=sn, theme=theme,
+                report_title=E("report", "title"),
+                generated=datetime.now().strftime("%B %d, %Y"),
+                sections=[
+                    {"title": "Pending requests (2)",
+                     "headers": ["Title", "Requested by", "Date"],
+                     "rows": [{"cols": ["Dune: Part Three", "alex", "2026-08-08"]},
+                              {"cols": ["Severance S2", "sam", "2026-08-09"]}],
+                     "footer": "Totals — approved: 41, available: 38, all-time: 52"},
+                    {"title": "Uptime (last 7 days)",
+                     "headers": ["Service", "Uptime", "Outages"],
+                     "rows": [{"cols": ["public", "99.94%", "1"]},
+                              {"cols": ["Plex", "100.00%", "0"]}]},
+                ],
+                footer_note="Admin report from PlexMailer.")
+        elif kind == "admin_alert":
+            html = mailer.render(
+                "admin_alert.html", server_name=sn, theme=theme,
+                headline="Plex appears to be DOWN ⚠️",
+                detail="Plex did not respond to a health check.",
+                recovered=False,
+                checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                footer_note="Admin alert from PlexMailer.")
+        else:
+            return HTMLResponse("<pre>Unknown email type</pre>", status_code=404)
+    except Exception as e:  # noqa: BLE001
+        return HTMLResponse(f"<pre>Could not build preview: {e}</pre>", status_code=500)
+    return HTMLResponse(html.replace('src="cid:', 'src="/media/'))
+
+
+# ---------- Settings save ----------
+
+def _split_list(raw: str) -> list[str]:
+    return [x.strip() for x in raw.replace("\n", ",").split(",") if x.strip()]
+
+
+@app.post("/settings/save")
+async def save_settings(request: Request):
+    form = await request.form()
+    cfg = config.load()
+    f = lambda k, d="": str(form.get(k, d)).strip()  # noqa: E731
+    fint = lambda k, d=0: int(form.get(k) or d)      # noqa: E731
+    fb = lambda k: form.get(k) == "on"               # noqa: E731
+
+    cfg["server_name"] = f("server_name", "Plex") or "Plex"
+    cfg["app"]["base_url"] = f("app_base_url").rstrip("/")
+    cfg["app"]["archive_domain"] = (f("app_archive_domain")
+                                    .replace("https://", "").replace("http://", "")
+                                    .strip("/ ").lower())
+    cfg["cloudinary"].update(cloud_name=f("cloudinary_cloud_name"))
+    if f("cloudinary_api_key"):
+        cfg["cloudinary"]["api_key"] = f("cloudinary_api_key")
+    if f("cloudinary_api_secret"):
+        cfg["cloudinary"]["api_secret"] = f("cloudinary_api_secret")
+    cfg["smtp"].update(host=f("smtp_host"), port=fint("smtp_port", 587),
+                       username=f("smtp_username"),
+                       use_tls=fb("smtp_use_tls"), use_ssl=fb("smtp_use_ssl"),
+                       from_name=f("smtp_from_name"), from_email=f("smtp_from_email"))
+    if f("smtp_password"):
+        cfg["smtp"]["password"] = f("smtp_password")
+
+    cfg["plex"].update(url=f("plex_url"))
+    if f("plex_token"):
+        cfg["plex"]["token"] = f("plex_token")
+    cfg["tautulli"].update(url=f("tautulli_url"))
+    if f("tautulli_api_key"):
+        cfg["tautulli"]["api_key"] = f("tautulli_api_key")
+    cfg["overseerr"].update(url=f("overseerr_url"))
+    if f("overseerr_api_key"):
+        cfg["overseerr"]["api_key"] = f("overseerr_api_key")
+    cfg["shelfarr"].update(url=f("shelfarr_url"))
+    if f("shelfarr_api_token"):
+        cfg["shelfarr"]["api_token"] = f("shelfarr_api_token")
+    cfg["organizr"].update(url=f("organizr_url"))
+    if f("organizr_api_key"):
+        cfg["organizr"]["api_key"] = f("organizr_api_key")
+    cfg["audiobookshelf"].update(url=f("audiobookshelf_url"))
+    if f("audiobookshelf_api_token"):
+        cfg["audiobookshelf"]["api_token"] = f("audiobookshelf_api_token")
+    cfg["kavita"].update(url=f("kavita_url"))
+    if f("kavita_api_key"):
+        cfg["kavita"]["api_key"] = f("kavita_api_key")
+    cfg["bindery"].update(url=f("bindery_url"), username=f("bindery_username"))
+    if f("bindery_api_key"):
+        cfg["bindery"]["api_key"] = f("bindery_api_key")
+    if f("bindery_password"):
+        cfg["bindery"]["password"] = f("bindery_password")
+    cfg.setdefault("bookshelf", {}).update(url=f("bookshelf_url").rstrip("/"))
+    if f("bookshelf_api_key"):
+        cfg["bookshelf"]["api_key"] = f("bookshelf_api_key")
+    if fb("requests_forward_clear"):
+        cfg["requests"]["forward_url"] = ""
+    elif f("requests_forward_url"):
+        cfg["requests"]["forward_url"] = f("requests_forward_url")
+
+    cfg["books"].update(
+        in_digest=fb("books_in_digest"),
+        digest_limit=fint("books_digest_limit", 10),
+        in_wrapped=fb("books_in_wrapped"),
+        in_report=fb("books_in_report"),
+        follow_alerts=fb("books_follow_alerts"),
+        follow_check_minutes=fint("books_follow_check_minutes", 180),
+    )
+    cfg["forgotten"].update(
+        enabled=fb("forgotten_enabled"),
+        min_age_days=fint("forgotten_min_age_days", 30),
+        stagger_days=fint("forgotten_stagger_days", 7),
+        max_per_run=fint("forgotten_max_per_run", 10),
+        check_hour=fint("forgotten_check_hour", 10),
+        subject=f("forgotten_subject") or "Still want to watch {title}?",
+        title=f("forgotten_title") or "Still want to watch this?",
+        message=f("forgotten_message"),
+        in_report=fb("forgotten_in_report"),
+    )
+    cfg["stats"].update(
+        forgotten_months=fint("stats_forgotten_months", 12),
+        never_watched_min_age_days=fint("stats_never_watched_min_age_days", 30),
+        leaderboard_days=fint("stats_leaderboard_days", 30),
+        leaderboard_limit=fint("stats_leaderboard_limit", 10),
+        growth_weeks=fint("stats_growth_weeks", 12),
+        accountability_days=fint("stats_accountability_days", 0),
+        in_report=fb("stats_in_report"),
+        list_limit=fint("stats_list_limit", 25),
+    )
+    stats_job.clear_cache()
+
+    cfg["email_theme"].update(
+        accent=f("theme_accent") or "#e5a00d",
+        bg=f("theme_bg") or "#141414",
+        card_bg=f("theme_card_bg") or "#1f1f1f",
+        header_title=f("theme_header_title"),
+        header_align=f("theme_header_align", "left") or "left",
+        footer_text=f("theme_footer_text"),
+        logo_image=f("theme_logo_image"),
+    )
+
+    cfg["requests"].update(
+        enabled=fb("requests_enabled"),
+        notify_on=form.getlist("requests_notify_on") or cfg["requests"]["notify_on"],
+        bcc_admin=fb("requests_bcc_admin"),
+    )
+    cfg["inactivity"].update(
+        enabled=fb("inactivity_enabled"),
+        warn_after_days=fint("inactivity_warn_days", 30),
+        check_hour=fint("inactivity_check_hour", 9),
+        resend_every_days=fint("inactivity_resend_days", 7),
+        remove_after_days=fint("inactivity_remove_days", 0),
+        subject=f("inactivity_subject") or cfg["inactivity"]["subject"],
+        message=f("inactivity_message") or cfg["inactivity"]["message"],
+        exempt_users=_split_list(f("inactivity_exempt")),
+    )
+    cfg["admin"].update(
+        enabled=fb("admin_enabled"),
+        admin_emails=_split_list(f("admin_emails")),
+        check_interval_min=fint("admin_interval", 5),
+        check_plex=fb("admin_check_plex"),
+        check_tautulli=fb("admin_check_tautulli"),
+        check_overseerr=fb("admin_check_overseerr"),
+        alert_on_recovery=fb("admin_recovery"),
+        stream_count_alert=fint("admin_stream_alert", 0),
+        check_remote_access=fb("admin_check_remote"),
+    )
+    cfg["welcome"].update(
+        enabled=fb("welcome_enabled"),
+        subject=f("welcome_subject") or cfg["welcome"]["subject"],
+        message=f("welcome_message") or cfg["welcome"]["message"],
+    )
+    cfg["wrapped"].update(
+        enabled=fb("wrapped_enabled"),
+        period=f("wrapped_period", "monthly"),
+        hour=fint("wrapped_hour", 10),
+        subject=f("wrapped_subject") or cfg["wrapped"]["subject"],
+    )
+    cfg["admin_report"].update(
+        enabled=fb("report_enabled"),
+        day_of_week=f("report_day", "mon"),
+        hour=fint("report_hour", 9),
+        include_requests=fb("report_requests"),
+        include_book_requests=fb("report_book_requests"),
+        include_uptime=fb("report_uptime"),
+        include_transcodes=fb("report_transcodes"),
+    )
+    cfg["status_monitor"].update(
+        enabled=fb("status_enabled"),
+        external_url=f("status_url"),
+        external_name=f("status_name") or cfg["status_monitor"]["external_name"],
+        fails_before_notice=fint("status_fails", 2),
+        check_interval_min=fint("status_interval", 2),
+        notify_users=fb("status_notify_users"),
+        cooldown_hours=fint("status_cooldown", 6),
+        down_subject=f("status_down_subject") or cfg["status_monitor"]["down_subject"],
+        down_message=f("status_down_message") or cfg["status_monitor"]["down_message"],
+        up_subject=f("status_up_subject") or cfg["status_monitor"]["up_subject"],
+        up_message=f("status_up_message") or cfg["status_monitor"]["up_message"],
+    )
+    cfg["arr"].update(
+        sonarr_url=f("sonarr_url"),
+        radarr_url=f("radarr_url"),
+        calendar_enabled=fb("calendar_enabled"),
+        calendar_day=f("calendar_day", "sun"),
+        calendar_hour=fint("calendar_hour", 18),
+        calendar_recipients_mode=f("calendar_recipients_mode", "all_users"),
+        calendar_custom=_split_list(f("calendar_custom")),
+        failed_alerts=fb("failed_alerts"),
+    )
+    if f("sonarr_api_key"):
+        cfg["arr"]["sonarr_api_key"] = f("sonarr_api_key")
+    if f("radarr_api_key"):
+        cfg["arr"]["radarr_api_key"] = f("radarr_api_key")
+    cfg["follows"].update(
+        enabled=fb("follows_enabled"),
+        check_interval_min=fint("follows_interval", 30),
+        watchlist_autofollow=fb("watchlist_autofollow"),
+        watchlist_user=f("watchlist_user"),
+    )
+    cfg["unraid_mon"].update(
+        parity_enabled=fb("parity_enabled"),
+        disk_enabled=fb("disk_enabled"),
+        disk_threshold_pct=fint("disk_threshold", 10),
+    )
+    cfg["goodbye"].update(
+        subject=f("goodbye_subject") or cfg["goodbye"]["subject"],
+        message=f("goodbye_message") or cfg["goodbye"]["message"],
+    )
+
+    config.save(cfg)
+    scheduler.reschedule()
+    return RedirectResponse("/settings?saved=1", status_code=303)
+
+
+# ---------- Digests CRUD ----------
+
+@app.post("/digests/save")
+async def save_digest(request: Request):
+    form = await request.form()
+    cfg = config.load()
+    did = str(form.get("id", "")).strip() or f"d{secrets.token_hex(3)}"
+    d = None
+    for existing in cfg["digests"]:
+        if existing["id"] == did:
+            d = existing
+            break
+    if d is None:
+        d = config.default_digest(did)
+        cfg["digests"].append(d)
+
+    f = lambda k, dv="": str(form.get(k, dv)).strip()  # noqa: E731
+    fint = lambda k, dv=0: int(form.get(k) or dv)      # noqa: E731
+    try:
+        sections = json.loads(str(form.get("sections_json") or "[]"))
+        assert isinstance(sections, list)
+    except (json.JSONDecodeError, AssertionError):
+        sections = d.get("sections", [])
+
+    d.update(
+        name=f("name") or "Digest",
+        enabled=form.get("enabled") == "on",
+        schedule=f("schedule", "weekly"),
+        day_of_week=f("day_of_week", "fri"),
+        hour=fint("hour", 18), minute=fint("minute", 0),
+        lookback_days=fint("lookback_days", 7),
+        subject=f("subject") or d["subject"],
+        intro=f("intro") or d["intro"],
+        include_posters=form.get("include_posters") == "on",
+        recipients_mode=f("recipients_mode", "all_users"),
+        custom_recipients=_split_list(f("custom_recipients")),
+        libraries_exclude=_split_list(f("libraries_exclude")),
+        sections=sections,
+    )
+    config.save(cfg)
+    scheduler.reschedule()
+    return RedirectResponse("/digests?saved=1", status_code=303)
+
+
+@app.post("/digests/delete")
+async def delete_digest(request: Request):
+    form = await request.form()
+    did = str(form.get("id", ""))
+    cfg = config.load()
+    cfg["digests"] = [d for d in cfg["digests"] if d["id"] != did]
+    config.save(cfg)
+    scheduler.reschedule()
+    return RedirectResponse("/digests", status_code=303)
+
+
+# ---------- Actions (friendly JSON for toasts) ----------
+
+@app.post("/action/test-email")
+async def action_test_email(request: Request):
+    form = await request.form()
+    cfg = config.load()
+    to = str(form.get("to", "")).strip() or cfg["smtp"]["from_email"]
+    if not to:
+        return JSONResponse({"ok": False, "message": "No recipient — set a From email in Settings first."})
+    html = mailer.render("admin_alert.html", server_name=cfg.get("server_name", "Plex"),
+                         theme=cfg.get("email_theme", {}),
+                         headline="Test email ✅", detail="If you can read this, SMTP is working.",
+                         recovered=True, checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                         footer_note="Test message from PlexMailer.")
+    ok = mailer.send(cfg, "test", to, "PlexMailer test email", html)
+    return JSONResponse({"ok": ok, "message": f"Test email sent to {to}." if ok
+                         else "Send failed — check SMTP settings and the Logs page."})
+
+
+@app.post("/action/run-digest/{did}")
+def action_run_digest(did: str):
+    cfg = config.load()
+    for d in cfg.get("digests", []):
+        if d["id"] == did:
+            return JSONResponse(digest.run_one(cfg, d, force=True))
+    return JSONResponse({"ok": False, "message": "Digest not found."})
+
+
+@app.post("/action/run-inactivity")
+def action_run_inactivity():
+    cfg = config.load()
+    if not cfg["inactivity"]["enabled"]:
+        return JSONResponse({"ok": False, "message": "Inactivity emails are disabled — enable them in Settings first."})
+    r = inactivity.run(cfg)
+    warned, flagged = r.get("warned", []), r.get("flagged", [])
+    if not warned and not flagged:
+        return JSONResponse({"ok": True, "message": "Checked all users — nobody has crossed the inactivity threshold."})
+    parts = []
+    if warned:
+        parts.append(f"warned {', '.join(warned)}")
+    if flagged:
+        parts.append(f"flagged {', '.join(flagged)}")
+    return JSONResponse({"ok": True, "message": "Inactivity check: " + "; ".join(parts) + "."})
+
+
+@app.post("/action/run-health")
+def action_run_health():
+    cfg = config.load()
+    if not cfg["admin"]["enabled"]:
+        return JSONResponse({"ok": False, "message": "Admin alerts are disabled — enable them in Settings and add an admin email."})
+    if not cfg["admin"]["admin_emails"]:
+        return JSONResponse({"ok": False, "message": "No admin email set — add one in Settings → Admin alerts."})
+    r = health.run(cfg)
+    if r.get("skipped"):
+        return JSONResponse({"ok": False, "message": "Health check skipped — check Settings → Admin alerts."})
+    parts = [f"{k}: {v}" for k, v in r.items()]
+    return JSONResponse({"ok": True, "message": "Health check ran — " + ", ".join(parts) + "."})
+
+
+@app.post("/action/test-digest/{did}")
+def action_test_digest(did: str):
+    cfg = config.load()
+    for d in cfg.get("digests", []):
+        if d["id"] == did:
+            return JSONResponse(digest.run_one(cfg, d, force=True, test_to_admins=True))
+    return JSONResponse({"ok": False, "message": "Digest not found."})
+
+
+@app.post("/action/run-report")
+def action_run_report():
+    r = reports.run(config.load(), force=True)
+    if r.get("error"):
+        return JSONResponse({"ok": False, "message": r["error"]})
+    return JSONResponse({"ok": True, "message": f"Report with {r.get('sections', 0)} sections sent to {r.get('sent', 0)} admin(s)."})
+
+
+@app.post("/action/run-wrapped")
+def action_run_wrapped():
+    r = wrapped.run(config.load(), force=True)
+    if r.get("error"):
+        return JSONResponse({"ok": False, "message": r["error"]})
+    return JSONResponse({"ok": True, "message": f"Recap sent to {r.get('sent', 0)} users."})
+
+
+@app.post("/action/run-welcome")
+def action_run_welcome():
+    r = welcome.run(config.load())
+    if r.get("seeded"):
+        return JSONResponse({"ok": True, "message": "Baseline seeded — existing users won't be emailed; only future new users will."})
+    w = r.get("welcomed", [])
+    return JSONResponse({"ok": True, "message": f"Welcomed: {', '.join(w) if w else 'no new users found.'}"})
+
+
+@app.post("/action/send-calendar")
+def action_send_calendar():
+    return JSONResponse(arr_jobs.calendar_run(config.load(), force=True))
+
+
+@app.post("/action/run-status")
+def action_run_status():
+    cfg = config.load()
+    if not cfg["status_monitor"]["enabled"]:
+        return JSONResponse({"ok": False, "message": "Status monitor is disabled — enable it in Settings first."})
+    r = status_monitor.run(cfg)
+    if r.get("error"):
+        return JSONResponse({"ok": False, "message": r["error"]})
+    st = r.get("status", "?")
+    return JSONResponse({"ok": st == "up", "message": f"Checked now: service is {st.upper()}."
+                         + (f" ({r.get('fails')} consecutive fails)" if st == "down" else "")})
+
+
+@app.post("/action/send-goodbye")
+async def action_send_goodbye(request: Request):
+    form = await request.form()
+    uname = str(form.get("username", "")).strip()
+    cfg = config.load()
+    user = next((u for u in userdir.get_users(cfg) if u["username"] == uname), None)
+    if not user or not user["email"]:
+        return JSONResponse({"ok": False, "message": f"No email on file for {uname}."})
+    server_name = cfg.get("server_name", "Plex")
+    html = mailer.render("goodbye.html", server_name=server_name,
+                         theme=emailmeta.theme_for(cfg, "goodbye"),
+                         friendly_name=user["friendly_name"],
+                         title=emailmeta.text(cfg, "goodbye", "title",
+                                              friendly_name=user["friendly_name"]),
+                         message=emailmeta.text(cfg, "goodbye", "message",
+                                                friendly_name=user["friendly_name"]),
+                         footer_note="Access notice.")
+    ok = mailer.send(cfg, "goodbye", user["email"],
+                     emailmeta.text(cfg, "goodbye", "subject",
+                                    friendly_name=user["friendly_name"]), html)
+    if ok:
+        db.set_flagged(uname, False)
+        db.clear_inactivity(uname)
+    return JSONResponse({"ok": ok, "message": f"Goodbye email sent to {uname} and flag cleared." if ok
+                         else "Send failed — check SMTP and Logs."})
+
+
+@app.post("/action/detect-server-name")
+def action_detect_name():
+    cfg = config.load()
+    name = plex_server_name(cfg["plex"]["url"], cfg["plex"]["token"])
+    if name:
+        cfg["server_name"] = name
+        config.save(cfg)
+        return JSONResponse({"ok": True, "message": f"Server name set to '{name}'.", "reload": True})
+    return JSONResponse({"ok": False, "message": "Could not reach Plex — check the URL and token."})
+
+
+# ---------- Connection tests ----------
+
+@app.post("/api/test/{service}")
+async def api_test(service: str, request: Request):
+    """Tests the values currently in the form (falls back to saved config)."""
+    cfg = config.load()
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = {}
+
+    def val(key: str, saved: str) -> str:
+        v = str(body.get(key, "")).strip()
+        return v if v and not v.startswith("•") else saved
+
+    try:
+        if service == "plex":
+            url = val("url", cfg["plex"]["url"])
+            token = val("token", cfg["plex"]["token"])
+            if plex_up(url, token):
+                name = plex_server_name(url, token)
+                return JSONResponse({"ok": True, "message": f"Connected to Plex{' — ' + name if name else ''}."})
+            return JSONResponse({"ok": False, "message": "Plex did not respond — check URL/token."})
+
+        if service == "tautulli":
+            t = Tautulli(val("url", cfg["tautulli"]["url"]), val("api_key", cfg["tautulli"]["api_key"]))
+            if not t.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
+            if t.ping():
+                n = len(t.users())
+                return JSONResponse({"ok": True, "message": f"Connected to Tautulli — {n} users found."})
+            return JSONResponse({"ok": False, "message": "Tautulli did not respond — check URL/API key."})
+
+        if service == "overseerr":
+            o = Overseerr(val("url", cfg["overseerr"]["url"]), val("api_key", cfg["overseerr"]["api_key"]))
+            if not o.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
+            if o.ping():
+                n = len(o.users())
+                return JSONResponse({"ok": True, "message": f"Connected to Overseerr — {n} users found."})
+            return JSONResponse({"ok": False, "message": "Overseerr did not respond — check URL/API key."})
+
+        if service == "shelfarr":
+            sh = Shelfarr(val("url", cfg["shelfarr"]["url"]),
+                          val("api_token", cfg["shelfarr"]["api_token"]))
+            if not sh.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API token first."})
+            if sh.ping():
+                n = len(sh.open_requests(limit=100))
+                return JSONResponse({"ok": True, "message": f"Connected to Shelfarr \u2014 {n} open book requests."})
+            return JSONResponse({"ok": False, "message": "Shelfarr did not respond \u2014 check URL/API token."})
+
+        if service == "audiobookshelf":
+            a = Audiobookshelf(val("url", cfg["audiobookshelf"]["url"]),
+                               val("api_token", cfg["audiobookshelf"]["api_token"]))
+            if not a.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API token first."})
+            if a.ping():
+                libs = a.libraries()
+                return JSONResponse({"ok": True, "message":
+                                     f"Connected to Audiobookshelf — {len(libs)} libraries."})
+            return JSONResponse({"ok": False, "message":
+                                 "Audiobookshelf did not respond — check URL/API token."})
+
+        if service == "kavita":
+            k = Kavita(val("url", cfg["kavita"]["url"]),
+                       val("api_key", cfg["kavita"]["api_key"]))
+            if not k.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
+            if k.ping():
+                libs = k.libraries()
+                return JSONResponse({"ok": True, "message":
+                                     f"Connected to Kavita — {len(libs)} libraries."})
+            return JSONResponse({"ok": False, "message":
+                                 "Kavita did not respond — check URL/API key."})
+
+        if service == "bindery":
+            b = Bindery(val("url", cfg["bindery"]["url"]),
+                        val("api_key", cfg["bindery"]["api_key"]),
+                        val("username", cfg["bindery"]["username"]),
+                        val("password", cfg["bindery"]["password"]))
+            if not b.configured:
+                return JSONResponse({"ok": False, "message":
+                                     "Enter a URL and either an API key or a username/password."})
+            if b.ping():
+                c = b.counts()
+                return JSONResponse({"ok": True, "message":
+                                     f"Connected to Bindery — {c.get('books', 0)} books, "
+                                     f"{c.get('authors', 0)} authors."})
+            return JSONResponse({"ok": False, "message":
+                                 "Bindery did not respond — check URL and credentials."})
+
+        if service == "bookshelf":
+            bs = Bookshelf(val("url", cfg["bookshelf"]["url"]), val("api_key", cfg["bookshelf"]["api_key"]))
+            if not bs.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
+            if bs.ping():
+                c = bs.counts()
+                return JSONResponse({"ok": True, "message":
+                                     f"Connected to {bs.version() or 'Bookshelf'} — {c.get('books', 0)} books, "
+                                     f"{c.get('authors', 0)} authors, {c.get('have', 0)} on disk."})
+            return JSONResponse({"ok": False, "message": "Bookshelf did not respond — check URL/API key."})
+
+        if service == "organizr":
+            z = Organizr(val("url", cfg["organizr"]["url"]), val("api_key", cfg["organizr"]["api_key"]))
+            if not z.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
+            users = z.users()
+            if users:
+                return JSONResponse({"ok": True, "message": f"Connected to Organizr — {len(users)} users found."})
+            if z.ping():
+                return JSONResponse({"ok": True, "message": "Connected to Organizr (no users returned)."})
+            return JSONResponse({"ok": False, "message": "Organizr did not respond — check URL/API token."})
+
+        if service == "smtp":
+            host = val("host", cfg["smtp"]["host"])
+            port = int(body.get("port") or cfg["smtp"]["port"] or 587)
+            username = val("username", cfg["smtp"]["username"])
+            password = str(body.get("password", "")).strip() or cfg["smtp"]["password"]
+            use_ssl = bool(body.get("use_ssl", cfg["smtp"]["use_ssl"]))
+            use_tls = bool(body.get("use_tls", cfg["smtp"]["use_tls"]))
+            if not host:
+                return JSONResponse({"ok": False, "message": "Enter an SMTP host first."})
+            try:
+                server = (smtplib.SMTP_SSL(host, port, timeout=15) if use_ssl
+                          else smtplib.SMTP(host, port, timeout=15))
+                with server:
+                    if use_tls and not use_ssl:
+                        server.starttls()
+                    if username:
+                        server.login(username, password)
+                return JSONResponse({"ok": True, "message": f"SMTP connection to {host}:{port} succeeded"
+                                     + (" (login OK)." if username else " (no auth).")})
+            except smtplib.SMTPAuthenticationError:
+                return JSONResponse({"ok": False, "message": "SMTP connected but login failed — check username/password (Gmail needs an app password)."})
+            except Exception as e:  # noqa: BLE001
+                return JSONResponse({"ok": False, "message": f"SMTP connection failed: {e}"})
+
+        if service == "cloudinary":
+            from .integrations.cloudinary import Cloudinary
+            cl = Cloudinary(val("cloud_name", cfg["cloudinary"]["cloud_name"]),
+                            val("api_key", cfg["cloudinary"]["api_key"]),
+                            str(body.get("api_secret", "")).strip() or cfg["cloudinary"]["api_secret"])
+            if not cl.configured:
+                return JSONResponse({"ok": False, "message": "Enter cloud name, API key, and API secret first."})
+            if cl.ping():
+                return JSONResponse({"ok": True, "message": f"Connected to Cloudinary ({cl.cloud_name}) — posters will be CDN-hosted."})
+            return JSONResponse({"ok": False, "message": "Cloudinary rejected the credentials — copy them from Tautulli → Settings → Notifications → Image Hosting."})
+
+        if service in ("sonarr", "radarr"):
+            a = Arr(val("url", cfg["arr"][f"{service}_url"]),
+                    val("api_key", cfg["arr"][f"{service}_api_key"]))
+            if not a.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
+            if a.ping():
+                n = len(a.calendar(7))
+                return JSONResponse({"ok": True, "message": f"Connected to {service.capitalize()} — {n} items on the 7-day calendar."})
+            return JSONResponse({"ok": False, "message": f"{service.capitalize()} did not respond — check URL/API key."})
+
+        if service == "status":
+            url = val("url", cfg["status_monitor"]["external_url"])
+            if not url:
+                return JSONResponse({"ok": False, "message": "Enter your external URL first."})
+            up = status_monitor._external_up(url)
+            return JSONResponse({"ok": up, "message": f"{url} is {'reachable' if up else 'NOT reachable'} from the server."})
+
+        if service == "unraid":
+            if unraid.available():
+                n = len(unraid.disks())
+                p = unraid.parity_status() or {}
+                return JSONResponse({"ok": True, "message": f"Unraid state mounted — {n} data disks visible, parity {'running' if p.get('running') else 'idle'}."})
+            return JSONResponse({"ok": False, "message": "Not mounted — add a read-only path mapping /var/local/emhttp → /unraid to the container."})
+
+        return JSONResponse({"ok": False, "message": f"Unknown service '{service}'."}, status_code=404)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "message": f"Test failed: {e}"})
+
+
+# ---------- Users ----------
+
+@app.post("/users/save")
+async def save_user(request: Request):
+    form = await request.form()
+    username = str(form.get("username", "")).strip()
+    if username:
+        cfg = config.load()
+        ov = cfg["user_overrides"].setdefault(username, {})
+        ov["email"] = str(form.get("email", "")).strip()
+        ov["digest_optout"] = form.get("digest_optout") == "on"
+        ov["inactivity_optout"] = form.get("inactivity_optout") == "on"
+        ov["calendar_optout"] = form.get("calendar_optout") == "on"
+        config.save(cfg)
+    return RedirectResponse("/users", status_code=303)
+
+
+@app.post("/users/unflag")
+async def unflag_user(request: Request):
+    form = await request.form()
+    db.set_flagged(str(form.get("username", "")), False)
+    return RedirectResponse("/users", status_code=303)
+
+
+# ---------- Overseerr webhook ----------
+
+@app.post("/webhook/overseerr")
+async def overseerr_webhook(request: Request):
+    cfg = config.load()
+    secret = cfg["overseerr"].get("webhook_secret")
+    if secret:
+        auth_header = request.headers.get("authorization", "")
+        if secret not in auth_header and request.query_params.get("secret") != secret:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+    try:
+        payload = await request.json()
+    except json.JSONDecodeError:
+        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+    db.kv_touch("webhook:overseerr")
+    requests_notify.forward(cfg, payload)
+    result = requests_notify.handle_webhook(cfg, payload)
+    return JSONResponse(result)
+
+
+@app.get("/health")
+def healthcheck():
+    return {"status": "ok"}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% set accent = theme.accent_text if theme and theme.accent_text else (theme.accent if theme and theme.accent else '#e5a00d') %}
+{% block content %}
+  <h2 style="margin:0 0 6px;color:#fff;">{{ title | default(friendly_name ~ ", here's your recap 🍿", true) }}</h2>
+  <p style="color:#aaa;margin:0 0 22px;">{{ intro | default("What you watched " ~ period_label ~ ":", true) }}</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:22px;">
+    <tr>
+      <td align="center" style="background:rgba(255,255,255,.05);border-radius:10px;padding:18px 8px;">
+        <div style="font-size:30px;font-weight:bold;color:{{ theme.accent_text }};">{{ stats.hours }}</div>
+        <div style="color:#888;font-size:12px;">hours watched</div>
+      </td>
+      <td width="12"></td>
+      <td align="center" style="background:rgba(255,255,255,.05);border-radius:10px;padding:18px 8px;">
+        <div style="font-size:30px;font-weight:bold;color:{{ theme.accent_text }};">{{ stats.plays }}</div>
+        <div style="color:#888;font-size:12px;">things played</div>
+      </td>
+    </tr>
+  </table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      {% if stats.top_shows %}
+      <td width="{{ '50%' if stats.top_movies else '100%' }}" valign="top" style="padding-right:{{ '12px' if stats.top_movies else '0' }};">
+        <h3 style="margin:0 0 8px;color:{{ theme.accent_text }};font-size:14px;">Your top shows</h3>
+        {% for name, n in stats.top_shows %}
+          <div style="padding:4px 0;color:#e0e0e0;font-size:13px;">{{ loop.index }}. {{ name }}<br><span style="color:#888;font-size:11.5px;">{{ n }} episodes</span></div>
+        {% endfor %}
+      </td>
+      {% endif %}
+      {% if stats.top_movies %}
+      <td width="{{ '50%' if stats.top_shows else '100%' }}" valign="top">
+        <h3 style="margin:0 0 8px;color:{{ theme.accent_text }};font-size:14px;">Your top movies</h3>
+        {% for name, n in stats.top_movies %}
+          <div style="padding:4px 0;color:#e0e0e0;font-size:13px;">{{ loop.index }}. {{ name }}{% if n > 1 %}<br><span style="color:#888;font-size:11.5px;">watched {{ n }}×</span>{% endif %}</div>
+        {% endfor %}
+      </td>
+      {% endif %}
+    </tr>
+  </table>
+
+  {% if book_stats %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;">
+    <tr><td>
+      <h3 style="margin:0 0 10px;color:{{ theme.accent_text }};font-size:14px;">Your reading {{ period_label }}</h3>
+      <div style="color:#e0e0e0;font-size:13px;line-height:1.7;">
+        {% if book_stats.hours %}<strong>{{ book_stats.hours }}</strong> hours listened{% if book_stats.books %} across <strong>{{ book_stats.books }}</strong> {{ 'book' if book_stats.books == 1 else 'books' }}{% endif %}<br>{% endif %}
+        {% if book_stats.pages %}<strong>{{ book_stats.pages }}</strong> pages read{% if book_stats.chapters %} · <strong>{{ book_stats.chapters }}</strong> chapters{% endif %}<br>{% endif %}
+        {% if book_stats.top_author %}Most listened author: <strong>{{ book_stats.top_author }}</strong><br>{% endif %}
+        {% if book_stats.top_series %}Most read series: <strong>{{ book_stats.top_series }}</strong>{% endif %}
+      </div>
+      {% if book_stats.titles %}
+        <div style="margin-top:8px;">
+        {% for t in book_stats.titles[:5] %}
+          <div style="padding:3px 0;color:#e0e0e0;font-size:13px;">{{ loop.index }}. {{ t }}</div>
+        {% endfor %}
+        </div>
+      {% endif %}
+    </td></tr>
+  </table>
+  {% endif %}
+{% endblock %}

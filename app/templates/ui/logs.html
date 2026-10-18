@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Email history</h2>
+    {% if emails %}
+    <table class="data">
+      <tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th><th>Detail</th></tr>
+      {% for e in emails %}
+      <tr>
+        <td class="muted">{{ e.ts | ts }}</td><td>{{ e.kind }}</td><td>{{ e.recipient }}</td>
+        <td>{{ e.subject }}</td>
+        <td><span class="pill {{ 'up' if e.status == 'sent' else 'down' }}">{{ e.status }}</span></td>
+        <td class="muted">{{ e.detail or '' }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="muted">Nothing yet.</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>App log</h2>
+    {% if logs %}
+    <table class="data">
+      <tr><th>When</th><th>Level</th><th>Message</th></tr>
+      {% for l in logs %}
+      <tr><td class="muted">{{ l.ts | ts }}</td>
+        <td><span class="pill {{ 'down' if l.level == 'error' else ('warn' if l.level == 'warn' else 'na') }}">{{ l.level }}</span></td>
+        <td>{{ l.message }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="muted">Nothing yet.</p>{% endif %}
+  </div>
+{% endblock %}

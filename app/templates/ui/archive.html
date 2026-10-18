@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Newsletter archive <span class="hint">every digest that went out, hosted right here</span></h2>
+    <p class="muted">Public archive for your users (works inside an Organizr iframe):
+      {% if cfg.app.archive_domain %}
+      <code>https://{{ cfg.app.archive_domain }}</code> — add that as an Organizr tab.
+      {% else %}
+      <code>{{ cfg.app.base_url or 'http://<server-ip>:8484' }}/public/newsletters</code>
+      — add that as an Organizr tab, or set a dedicated newsletter domain in Settings → General.
+      {% endif %}</p>
+    {% if newsletters %}
+    <table class="data">
+      <tr><th>Sent</th><th>Digest</th><th>Subject</th><th></th></tr>
+      {% for n in newsletters %}
+      <tr>
+        <td class="muted">{{ n.ts | ts }}</td>
+        <td>{{ n.name }}</td>
+        <td>{{ n.subject }}</td>
+        <td><a class="btn small secondary" href="/public/newsletters/{{ n.id }}" target="_blank">View</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">Nothing archived yet — every digest send (except admin tests) lands here automatically.</p>
+    {% endif %}
+  </div>
+{% endblock %}

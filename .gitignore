@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.bak*
+.env
+config/
+*.db
+.secret
+.proxy_secret
+auth.json
+config.json
