@@ -38,9 +38,18 @@ Every email type can be switched on or off, previewed and scheduled from the UI.
 
 ## Integrations
 
-Plex · Jellyfin · Emby · Tautulli · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
+Plex · Jellyfin · Emby · Silo · Tautulli · Jellystat · Playback Reporting · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
 
-Only SMTP and a media server are required. On Plex, Tautulli is strongly recommended because watch history comes from it. On Jellyfin or Emby, digests, new-episode alerts and the Server page work directly; stats, recaps and inactivity need Tautulli.
+Only SMTP and a media server are required. On Plex, Tautulli is strongly recommended because watch history comes from it. On Jellyfin, Emby or Silo, digests, new-episode alerts and the Server page work directly, and watch history (stats, Wrapped recaps, inactivity, personal digests, "forgotten" reminders) comes from a Tautulli-like source:
+
+| Media server | Watch history from | What to set up |
+|---|---|---|
+| Plex | Tautulli | Tautulli URL and API key |
+| Jellyfin | Playback Reporting plugin (default) or Jellystat | Install Playback Reporting from the plugin catalog, or give Jellystat's URL and an API key |
+| Emby | Playback Reporting (built into Emby) | Nothing extra |
+| Silo | Silo's own playback history | Silo's main URL (port 8090) and an `sa_` API key with the `admin:monitor:read` scope |
+
+Silo is read through its Jellyfin-compatible listener (port 8096) for recently added, now playing and libraries, and through its own API for history and users. Silo accounts carry an email address, so users don't need Seerr or manual entries for email.
 
 **Wizarr:** in Wizarr → Settings → Notifications, add an Apprise agent with the URL `json://<mediamailer-host>:8484/webhook/wizarr` (add `?-secret=<secret>` if you set one in MediaMailer) and tick "User joined". New users get the welcome email once they appear in Plex/Tautulli, usually within minutes.
 

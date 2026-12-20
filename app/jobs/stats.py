@@ -17,6 +17,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from ..integrations.overseerr import Overseerr
+from .. import media as msrc
 from ..integrations.tautulli import Tautulli
 
 CACHE_TTL = 900  # seconds — one refresh per 15 minutes is plenty for email jobs
@@ -43,11 +44,26 @@ def clear_cache() -> None:
 
 
 def _tautulli(cfg) -> Tautulli:
-    return Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    return msrc.history_source(cfg)
 
 
 def _overseerr(cfg) -> Overseerr:
     return Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
+
+
+def media_key(media: dict) -> str:
+    """The id Seerr links a request to: Plex ratingKey, or the Jellyfin/Emby
+    item id (compared without dashes, like the watch history rows)."""
+    media = media or {}
+    if media.get("ratingKey"):
+        return str(media["ratingKey"])
+    jf = media.get("jellyfinMediaId") or media.get("jellyfinMediaId4k") or ""
+    return str(jf).replace("-", "").lower()
+
+
+def play_keys(h: dict) -> list[str]:
+    """Keys a play counts for: the item itself and, for an episode, its show."""
+    return [str(k) for k in (h.get("rating_key"), h.get("grandparent_rating_key")) if k]
 
 
 def _int(value, default: int = 0) -> int:
@@ -284,11 +300,9 @@ def request_accountability(cfg, days: int | None = None,
             hist = []
         played_by: dict[str, set] = defaultdict(set)
         for h in hist:
-            key = str(h.get("rating_key") or "")
-            if not key:
-                continue
             who = (h.get("friendly_name") or h.get("user") or "").lower()
-            played_by[key].add(who)
+            for key in play_keys(h):
+                played_by[key].add(who)
 
         cutoff = time.time() - days * 86400 if days else 0
         per_user: dict[str, dict] = defaultdict(
@@ -302,9 +316,9 @@ def request_accountability(cfg, days: int | None = None,
             if cutoff and created < cutoff:
                 continue
             media = r.get("media") or {}
-            key = str(media.get("ratingKey") or "")
+            key = media_key(media)
             by = r.get("requestedBy") or {}
-            who = (by.get("plexUsername") or by.get("displayName")
+            who = (by.get("plexUsername") or by.get("jellyfinUsername") or by.get("displayName")
                    or by.get("username") or "Unknown")
             slot = per_user[who]
             slot["email"] = by.get("email") or slot["email"]

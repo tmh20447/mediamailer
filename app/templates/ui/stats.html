@@ -58,7 +58,7 @@
   </table>
   {% else %}
   <p class="muted">Nothing queued. Either everything has been watched, or
-    Overseerr and Tautulli need connecting &mdash; hit <em>Sync now</em> above.</p>
+    Overseerr and {{ history_label or "Tautulli" }} need connecting &mdash; hit <em>Sync now</em> above.</p>
   {% endif %}
 </div>
 
@@ -157,9 +157,9 @@
 
 <div class="card">
   <h2>Library stats
-    <span class="hint">derived from Tautulli play history + Overseerr requests</span></h2>
+    <span class="hint">derived from {{ history_label or "Tautulli" }} play history + Overseerr requests</span></h2>
   {% if not configured %}
-    <p class="muted">Connect Tautulli in Settings to populate this page — every
+    <p class="muted">Connect Tautulli (Plex) or a watch history source (Jellyfin, Emby, Silo) in Settings to populate this page — every
       number here comes from its play history and library index.</p>
   {% else %}
     <p class="muted">Forgotten = nobody has played it in {{ months }} months.
@@ -278,7 +278,7 @@
     {% endfor %}
   </table>
   {% else %}
-  <p class="muted">Nothing qualifies — or Tautulli has not indexed play counts
+  <p class="muted">Nothing qualifies — or {{ history_label or "Tautulli" }} has not recorded play counts
     for these libraries yet. It fills <code>last_played</code> only after a
     media-info refresh on each library.</p>
   {% endif %}

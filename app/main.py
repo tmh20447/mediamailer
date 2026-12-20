@@ -6,6 +6,7 @@ import re
 import os
 import secrets
 import smtplib
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -457,10 +458,11 @@ def stats_page(request: Request, months: int = 0, days: int = 0):
     months = months or int(st.get("forgotten_months") or 12)
     days = days or int(st.get("leaderboard_days") or 30)
     limit = int(st.get("list_limit") or 25)
-    configured = bool(cfg["tautulli"]["url"] and cfg["tautulli"]["api_key"])
+    from . import media as msrc
+    configured = bool(msrc.history_source(cfg).configured)
     return templates.TemplateResponse(request, "stats.html", ctx(
         request, "stats",
-        configured=configured,
+        configured=configured, history_label=msrc.history_label(cfg),
         months=months, days=days,
         forgotten=stats_job.forgotten_media(cfg, months=months, limit=limit) if configured else [],
         never=stats_job.never_watched(cfg, min_age_days=int(st.get("never_watched_min_age_days") or 30),
@@ -762,10 +764,16 @@ async def save_settings(request: Request):
     if f("tautulli_api_key"):
         cfg["tautulli"]["api_key"] = f("tautulli_api_key")
     mtype = f("media_server_type") or "plex"
-    cfg["media_server"].update(type=mtype if mtype in ("plex", "jellyfin", "emby") else "plex",
+    cfg["media_server"].update(type=mtype if mtype in ("plex", "jellyfin", "emby", "silo") else "plex",
                                url=f("media_server_url").rstrip("/"))
     if f("media_server_api_key"):
         cfg["media_server"]["api_key"] = f("media_server_api_key")
+    wh = cfg.setdefault("watch_history", {"provider": "auto", "url": "", "api_key": ""})
+    wprov = f("watch_history_provider") or wh.get("provider") or "auto"
+    wh.update(provider=wprov if wprov in ("auto", "playback_reporting", "jellystat", "silo", "none") else "auto",
+              url=f("watch_history_url").rstrip("/"))
+    if f("watch_history_api_key"):
+        wh["api_key"] = f("watch_history_api_key")
     cfg["overseerr"].update(url=f("overseerr_url"), public_url=f("overseerr_public_url").rstrip("/"))
     if f("overseerr_api_key"):
         cfg["overseerr"]["api_key"] = f("overseerr_api_key")
@@ -1205,7 +1213,29 @@ async def api_test(service: str, request: Request):
                 return JSONResponse({"ok": True, "message": f"Connected to Plex{' — ' + name if name else ''}."})
             return JSONResponse({"ok": False, "message": "Plex did not respond — check URL/token."})
 
-        if service in ("jellyfin", "emby"):
+        if service == "watch_history":
+            from . import media as msrc
+            tmp = json.loads(json.dumps(cfg))
+            wh = tmp.setdefault("watch_history", {})
+            wh.update(provider=str(body.get("provider") or wh.get("provider") or "auto"),
+                      url=val("url", wh.get("url", "")), api_key=val("api_key", wh.get("api_key", "")))
+            if body.get("server_type"):
+                tmp["media_server"]["type"] = str(body["server_type"])
+            name = msrc.history_provider_name(tmp)
+            if name == "none":
+                return JSONResponse({"ok": False, "message": "No watch history source: pick one for this media server."})
+            hs = msrc.history_source(tmp)
+            label = msrc.history_label(tmp)
+            if not hs.configured:
+                return JSONResponse({"ok": False, "message": f"{label}: enter the URL and API key first."})
+            if not hs.ping():
+                hint = (" Is the Playback Reporting plugin installed on the media server?"
+                        if name == "playback_reporting" else " Check the URL and API key.")
+                return JSONResponse({"ok": False, "message": f"{label} did not respond.{hint}"})
+            n = len(hs.plays(time.time() - 30 * 86400))
+            return JSONResponse({"ok": True, "message": f"Connected to {label}: {n} plays in the last 30 days."})
+
+        if service in ("jellyfin", "emby", "silo"):
             from .integrations.jellyfin import Jellyfin
             ms = cfg["media_server"]
             jf = Jellyfin(val("url", ms["url"]), val("api_key", ms["api_key"]), flavor=service)

@@ -67,7 +67,7 @@ class Overseerr:
             email = u.get("email")
             if not email:
                 continue
-            for key in (u.get("plexUsername"), u.get("displayName"), u.get("username")):
+            for key in (u.get("plexUsername"), u.get("jellyfinUsername"), u.get("displayName"), u.get("username")):
                 if key:
                     m[key.lower()] = email
         return m

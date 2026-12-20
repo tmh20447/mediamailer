@@ -20,6 +20,7 @@ import time
 
 from .. import auth, db, emailmeta, mailer, userdir
 from ..integrations.overseerr import Overseerr
+from .. import media as msrc
 from ..integrations.tautulli import Tautulli
 from . import stats
 
@@ -36,17 +37,15 @@ def _plays_by_rating_key(t: Tautulli) -> dict:
     except Exception:
         return out
     for h in rows:
-        key = str(h.get("rating_key") or "")
-        if not key:
-            continue
         who = (h.get("friendly_name") or h.get("user") or "").strip().lower()
         try:
             when = float(h.get("stopped") or h.get("started") or 0)
         except (TypeError, ValueError):
             when = 0.0
-        slot = out.setdefault(key, {})
-        if who and (who not in slot or when < slot[who]):
-            slot[who] = when
+        for key in stats.play_keys(h):
+            slot = out.setdefault(key, {})
+            if who and (who not in slot or when < slot[who]):
+                slot[who] = when
     return out
 
 
@@ -81,9 +80,9 @@ def sync(cfg: dict) -> dict:
     """
     fc = _cfg_block(cfg)
     o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
-    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    t = msrc.history_source(cfg)
     if not (o.configured and t.configured):
-        return {"error": "Overseerr and Tautulli must both be configured"}
+        return {"error": f"Overseerr and {msrc.history_label(cfg)} must both be configured"}
 
     try:
         reqs = o.requests(limit=int(fc.get("scan_limit", 2000)))
@@ -94,11 +93,11 @@ def sync(cfg: dict) -> dict:
     seen = 0
     for r in reqs:
         media = r.get("media") or {}
-        key = str(media.get("ratingKey") or "")
+        key = stats.media_key(media)
         if not key:
             continue  # never imported — not a candidate
         by = r.get("requestedBy") or {}
-        username = (by.get("plexUsername") or by.get("displayName")
+        username = (by.get("plexUsername") or by.get("jellyfinUsername") or by.get("displayName")
                     or by.get("username") or "")
         if not username:
             continue
@@ -233,9 +232,9 @@ def run(cfg: dict, force: bool = False) -> dict:
 
 def refresh_watched(cfg: dict) -> dict:
     """Fill in watched_ts so 'watched after reminder' is measured, not guessed."""
-    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    t = msrc.history_source(cfg)
     if not t.configured:
-        return {"error": "Tautulli not configured"}
+        return {"error": f"{msrc.history_label(cfg)} not configured"}
     plays = _plays_by_rating_key(t)
     updated = 0
     for row in db.reminders_all(limit=5000):

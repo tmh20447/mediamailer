@@ -8,7 +8,7 @@ from ..integrations.overseerr import Overseerr
 from ..integrations import shelfarr
 from ..integrations.shelfarr import Shelfarr
 from . import books, forgotten, stats
-from ..integrations.tautulli import Tautulli
+from .. import media as msrc
 
 
 def _requests_section(cfg: dict) -> dict | None:
@@ -231,7 +231,7 @@ def _uptime_section(cfg: dict, days: int = 7) -> dict | None:
 
 
 def _transcode_section(cfg: dict, days: int = 7) -> dict | None:
-    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    t = msrc.history_source(cfg)
     if not t.configured:
         return None
     after = time.strftime("%Y-%m-%d", time.localtime(time.time() - days * 86400))

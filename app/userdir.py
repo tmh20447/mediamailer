@@ -1,4 +1,4 @@
-"""Unified user directory: Tautulli + Overseerr + Organizr + manual overrides."""
+"""Unified user directory: Tautulli or Jellyfin/Emby/Silo (+ watch history), Overseerr, Organizr and manual overrides."""
 from .integrations.organizr import Organizr
 from .integrations.overseerr import Overseerr
 from .integrations.tautulli import Tautulli
@@ -38,17 +38,45 @@ def get_users(cfg: dict) -> list[dict]:
             pass
 
     from . import media
-    if media.server_type(cfg) in ("jellyfin", "emby"):
+    if media.is_jelly(cfg):
         jf = media.jellyfin(cfg)
         if jf.configured:
             try:
+                seen = {u.get("username"): u.get("last_seen") for u in jf.users_table()}
                 for ju in jf.users():
                     if not ju.get("username"):
                         continue
                     rec = rec_for(ju["username"])
                     rec["friendly_name"] = rec.get("friendly_name") or ju["username"]
                     rec["is_active"] = ju.get("is_active", True)
+                    if seen.get(ju["username"]) and not rec.get("last_seen"):
+                        rec["last_seen"] = seen[ju["username"]]
                     rec["sources"].append(jf.flavor)
+            except Exception:
+                pass
+        # Watch history adds last-played times; Silo also knows each account's email.
+        hs = media.history_source(cfg)
+        if getattr(hs, "configured", False) and media.history_provider_name(cfg) != "tautulli":
+            tag = media.history_provider_name(cfg)
+            try:
+                table = {(u.get("username") or "").lower(): u for u in hs.users_table()}
+                for hu in hs.users() if tag == "silo" else []:
+                    if not hu.get("username"):
+                        continue
+                    rec = rec_for(hu["username"])
+                    rec["is_active"] = hu.get("is_active", True)
+                    if hu.get("email") and not rec["email"]:
+                        rec["email"] = hu["email"]
+                        rec["email_source"] = "silo"
+                for uname, rec in users.items():
+                    row = table.get(uname.lower())
+                    if not row:
+                        continue
+                    last = row.get("last_seen") or 0
+                    if last and last > float(rec.get("last_seen") or 0):
+                        rec["last_seen"] = last
+                    if tag not in rec["sources"]:
+                        rec["sources"].append(tag)
             except Exception:
                 pass
 

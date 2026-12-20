@@ -39,6 +39,7 @@ SECRET_FIELDS = [
     ("push", "admin_urls"),
     ("bounces", "imap_password"),
     ("media_server", "api_key"),
+    ("watch_history", "api_key"),
     ("webhooks_out", "secret"),
     ("mqtt", "password"),
     ("wizarr", "secret"),
@@ -231,9 +232,16 @@ DEFAULTS = {
         "send_welcome": True,
     },
     "media_server": {
-        "type": "plex",           # plex | jellyfin | emby
-        "url": "",                # Jellyfin/Emby URL, e.g. http://192.168.1.10:8096
+        "type": "plex",           # plex | jellyfin | emby | silo
+        "url": "",                # Jellyfin/Emby URL (Silo: its Jellyfin listener), e.g. http://192.168.1.10:8096
         "api_key": "",
+    },
+    # Where watch history (stats, recaps, inactivity, personal digests) comes from
+    # when the media server isn't Plex+Tautulli.
+    "watch_history": {
+        "provider": "auto",       # auto | playback_reporting | jellystat | silo | none
+        "url": "",                # Jellystat URL, or Silo's main URL (e.g. http://192.168.1.10:8090)
+        "api_key": "",            # Jellystat API key, or a Silo sa_ key (blank: use the media server key)
     },
     "delivery": {
         "quiet_enabled": False,

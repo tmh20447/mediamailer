@@ -1,8 +1,9 @@
 """Jellyfin and Emby: recently added, now playing and users.
 
 Returns data shaped like Tautulli's, so the digest, followed-show alerts and
-the Server page work unchanged whichever media server you run. Watch history
-(stats, recaps, inactivity, personal digests) still needs Tautulli on Plex.
+the Server page work unchanged whichever media server you run. Silo is read
+through its Jellyfin-compatible listener. Watch history (stats, recaps,
+personal digests) comes from integrations/watch_history.py.
 """
 import re
 from datetime import datetime
@@ -43,7 +44,7 @@ class Jellyfin:
 
     @property
     def label(self) -> str:
-        return "Emby" if self.flavor == "emby" else "Jellyfin"
+        return {"emby": "Emby", "silo": "Silo"}.get(self.flavor, "Jellyfin")
 
     def _headers(self) -> dict:
         return {"X-Emby-Token": self.api_key,
@@ -104,10 +105,27 @@ class Jellyfin:
             if not k or not lib.get("ItemId"):
                 continue
             stype, top, mid, leaf = k
-            out.append({"section_name": lib.get("Name"), "section_type": stype,
+            out.append({"section_id": lib["ItemId"], "section_name": lib.get("Name"), "section_type": stype,
                         "count": total(lib["ItemId"], top), "parent_count": total(lib["ItemId"], mid),
                         "child_count": total(lib["ItemId"], leaf)})
         return out
+
+    def library_items(self, lib_id: str, limit: int = 5000) -> list[dict]:
+        """Like Tautulli get_library_media_info: one row per movie/show, without
+        play counts (watch history fills those in)."""
+        data = self._get("/Items", ParentId=lib_id, Recursive="true", Limit=limit,
+                         IncludeItemTypes="Movie,Series", SortBy="DateCreated", SortOrder="Descending",
+                         Fields="DateCreated,ProductionYear,MediaSources")
+        rows = []
+        for it in data.get("Items", []):
+            size = sum(int(ms.get("Size") or 0) for ms in it.get("MediaSources") or [])
+            rows.append({"rating_key": it.get("Id"), "title": it.get("Name"),
+                         "year": it.get("ProductionYear") or "",
+                         "media_type": "show" if it.get("Type") == "Series" else "movie",
+                         "added_at": int(_epoch(it.get("DateCreated") or "")),
+                         "file_size": size, "play_count": 0, "last_played": 0,
+                         "thumb": f"jf:{it.get('Id')}"})
+        return rows
 
     def users_table(self) -> list[dict]:
         """Like Tautulli get_users_table (no play counts: Jellyfin doesn't keep them per user)."""

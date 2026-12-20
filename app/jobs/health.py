@@ -41,10 +41,15 @@ def run(cfg: dict) -> dict:
         if t.configured:
             checks["Tautulli"] = t.ping()
     from .. import media
-    if media.server_type(cfg) in ("jellyfin", "emby"):
+    if media.is_jelly(cfg):
         jf = media.jellyfin(cfg)
         if jf.configured:
             checks[jf.label] = jf.ping()
+        hname = media.history_provider_name(cfg)
+        if hname in ("jellystat", "silo") and ac.get("check_tautulli", True):
+            hs = media.history_source(cfg)
+            if hs.configured:
+                checks[media.history_label(cfg) + (" history" if hname == "silo" else "")] = hs.ping()
     if ac["check_overseerr"]:
         o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
         if o.configured:

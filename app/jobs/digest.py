@@ -10,6 +10,7 @@ from .. import auth, db, mailer, media, userdir
 from ..integrations.cloudinary import Cloudinary
 from ..integrations.shelfarr import Shelfarr
 from . import books
+from .. import media as msrc
 from ..integrations.tautulli import Tautulli
 
 NEWSLETTER_DIR = os.path.join(os.environ.get("CONFIG_DIR", "/config"), "newsletters")
@@ -323,7 +324,7 @@ def build_sections(cfg: dict, d: dict) -> list[dict]:
     src = media.source(cfg)
     if not src.configured:
         raise RuntimeError("No media source configured: set up Tautulli (Plex) or Jellyfin/Emby in Settings")
-    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    t = msrc.history_source(cfg)
 
     poster = poster_resolver(cfg, src)
     sections = []
@@ -409,7 +410,7 @@ def _archive(cfg: dict, d: dict, subject: str, web_html: str):
 def watch_profiles(cfg: dict, days: int = 120) -> dict:
     """username -> {"kinds": {"Movies": n, "TV Shows": n, ...}, "shows": {title...}}
     from Tautulli history. Empty if Tautulli isn't reachable."""
-    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    t = msrc.history_source(cfg)
     if not t.configured:
         return {}
     after = time.strftime("%Y-%m-%d", time.localtime(time.time() - days * 86400))

@@ -1,8 +1,9 @@
-"""Per-user 'wrapped' recap emails from Tautulli watch history."""
+"""Per-user 'wrapped' recap emails from watch history (Tautulli, Playback Reporting, Jellystat or Silo)."""
 import time
 from collections import Counter
 
 from .. import auth, db, emailmeta, mailer, userdir
+from .. import media as msrc
 from ..integrations.tautulli import Tautulli
 from . import books
 
@@ -42,9 +43,9 @@ def run(cfg: dict, force: bool = False) -> dict:
     wc = cfg["wrapped"]
     if not wc["enabled"] and not force:
         return {"skipped": True}
-    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    t = msrc.history_source(cfg)
     if not t.configured:
-        return {"error": "Tautulli not configured"}
+        return {"error": f"{msrc.history_label(cfg)} not configured"}
     days = 365 if wc["period"] == "yearly" else 30
     period_label = "this year" if days == 365 else "this month"
     server_name = cfg.get("server_name", "Plex")
@@ -52,7 +53,7 @@ def run(cfg: dict, force: bool = False) -> dict:
     try:
         id_map = {u.get("username"): u.get("user_id") for u in t.users()}
     except Exception as e:  # noqa: BLE001
-        return {"error": f"Tautulli users failed: {e}"}
+        return {"error": f"{msrc.history_label(cfg)} users failed: {e}"}
 
     sent = 0
     for u in userdir.get_users(cfg):

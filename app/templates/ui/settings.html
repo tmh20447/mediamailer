@@ -173,19 +173,54 @@ rest_command:
     <div class="card">
       <div class="grid">
         <div><label for="media_server_type">Your media server</label>
-          <select id="media_server_type" name="media_server_type" onchange="document.getElementById('jf-fields').hidden = this.value === 'plex'">
-            {% for v, l in [('plex','Plex (with Tautulli)'),('jellyfin','Jellyfin'),('emby','Emby')] %}<option value="{{ v }}" {{ 'selected' if cfg.media_server.type == v }}>{{ l }}</option>{% endfor %}
+          <select id="media_server_type" name="media_server_type" onchange="msTypeChanged(this.value)">
+            {% for v, l in [('plex','Plex (with Tautulli)'),('jellyfin','Jellyfin'),('emby','Emby'),('silo','Silo')] %}<option value="{{ v }}" {{ 'selected' if cfg.media_server.type == v }}>{{ l }}</option>{% endfor %}
           </select></div>
       </div>
       <div id="jf-fields" {{ 'hidden' if cfg.media_server.type == 'plex' }} style="margin-top:12px">
         <div class="grid">
-          <div><label for="media_server_url">Server URL</label><input id="media_server_url" type="text" name="media_server_url" value="{{ cfg.media_server.url }}" placeholder="http://192.168.1.10:8096"></div>
-          <div><label for="media_server_api_key">API key {{ '(saved)' if cfg.media_server.api_key }}</label><input id="media_server_api_key" type="password" name="media_server_api_key" placeholder="{{ 'leave blank to keep' if cfg.media_server.api_key else 'Dashboard → API Keys' }}"></div>
+          <div><label for="media_server_url" id="media_server_url_label">{{ 'Jellyfin-compatible URL' if cfg.media_server.type == 'silo' else 'Server URL' }}</label><input id="media_server_url" type="text" name="media_server_url" value="{{ cfg.media_server.url }}" placeholder="http://192.168.1.10:8096"></div>
+          <div><label for="media_server_api_key">API key {{ '(saved)' if cfg.media_server.api_key }}</label><input id="media_server_api_key" type="password" name="media_server_api_key" placeholder="{{ 'leave blank to keep' if cfg.media_server.api_key else 'Dashboard → API Keys (Silo: an sa_ key)' }}"></div>
         </div>
         <div class="actions"><button type="button" class="btn secondary small" onclick="testConn(document.getElementById('media_server_type').value, {url:'media_server_url', api_key:'media_server_api_key'}, this)">Test</button></div>
-        <p class="muted small">Recently added, new-episode alerts, users and now playing come straight from Jellyfin/Emby. Watch stats, recaps, inactivity warnings and personal digests need watch history, which only Tautulli (Plex) provides today. Users' emails come from Jellyseerr or the Users page.</p>
+        <p class="muted small">Recently added, new-episode alerts, users and now playing come straight from the server. Silo is read through its Jellyfin-compatible listener (port 8096 by default). Users' emails come from Jellyseerr/Seerr, Silo or the Users page.</p>
+
+        <div style="margin-top:14px">
+          <label for="watch_history_provider">Watch history <span class="hint">stats, Wrapped, inactivity, personal digests, "forgotten" reminders</span></label>
+          {% set wh = cfg.watch_history or {} %}
+          <select id="watch_history_provider" name="watch_history_provider" onchange="whChanged(this.value)">
+            {% for v, l in [('auto','Automatic (Playback Reporting on Jellyfin/Emby, Silo on Silo)'),('playback_reporting','Playback Reporting plugin'),('jellystat','Jellystat (Jellyfin)'),('silo','Silo playback history'),('none','None')] %}<option value="{{ v }}" {{ 'selected' if (wh.provider or 'auto') == v }}>{{ l }}</option>{% endfor %}
+          </select>
+          <div id="wh-fields" class="grid" style="margin-top:10px" {{ 'hidden' if (wh.provider or 'auto') in ('playback_reporting','none') or ((wh.provider or 'auto') == 'auto' and cfg.media_server.type != 'silo') }}>
+            <div><label for="watch_history_url" id="watch_history_url_label">{{ 'Jellystat URL' if wh.provider == 'jellystat' else 'Silo URL' }}</label><input id="watch_history_url" type="text" name="watch_history_url" value="{{ wh.url or '' }}" placeholder="{{ 'http://192.168.1.10:3000' if wh.provider == 'jellystat' else 'http://192.168.1.10:8090' }}"></div>
+            <div><label for="watch_history_api_key">API key {{ '(saved)' if wh.api_key }}</label><input id="watch_history_api_key" type="password" name="watch_history_api_key" placeholder="{{ 'leave blank to keep' if wh.api_key else 'Jellystat: Settings → API Keys. Silo: sa_ key with admin:monitor:read (blank = media server key)' }}"></div>
+          </div>
+          <div class="actions"><button type="button" class="btn secondary small" onclick="testWatchHistory(this)">Test watch history</button></div>
+          <p class="muted small">On Jellyfin, install the free <b>Playback Reporting</b> plugin (Dashboard → Plugins → Catalog); Emby includes it. Or point this at Jellystat. On Silo, history is built in: give its main URL (port 8090) and an <code>sa_</code> API key with the <code>admin:monitor:read</code> scope.</p>
+        </div>
       </div>
     </div>
+    <script>
+      function msTypeChanged(v) {
+        document.getElementById('jf-fields').hidden = v === 'plex';
+        document.getElementById('media_server_url_label').textContent = v === 'silo' ? 'Jellyfin-compatible URL' : 'Server URL';
+        whChanged(document.getElementById('watch_history_provider').value);
+      }
+      function whChanged(p) {
+        const st = document.getElementById('media_server_type').value;
+        const eff = p === 'auto' ? (st === 'silo' ? 'silo' : 'playback_reporting') : p;
+        document.getElementById('wh-fields').hidden = !(eff === 'jellystat' || eff === 'silo');
+        document.getElementById('watch_history_url_label').textContent = eff === 'jellystat' ? 'Jellystat URL' : 'Silo URL';
+        document.getElementById('watch_history_url').placeholder = eff === 'jellystat' ? 'http://192.168.1.10:3000' : 'http://192.168.1.10:8090';
+      }
+      async function testWatchHistory(btn) {
+        const body = {provider: document.getElementById('watch_history_provider').value,
+                      server_type: document.getElementById('media_server_type').value,
+                      url: document.getElementById('watch_history_url').value,
+                      api_key: document.getElementById('watch_history_api_key').value};
+        action('/api/test/watch_history', body, btn);
+      }
+    </script>
 
     <div class="section-title">Connections</div>
     <div class="card">
@@ -535,7 +570,7 @@ rest_command:
     <div class="section-title">Forgotten request reminders</div>
     <div class="card">
       <p class="muted">Nudges the person who requested something they never watched.
-        Needs Overseerr (for requests) and Tautulli (for plays). Only titles that
+        Needs Overseerr (for requests) and watch history for plays: Tautulli on Plex, or the watch history source set under Media server. Only titles that
         actually got imported are ever chased. Manage the queue on the <a href="/stats">Stats</a> page.</p>
       <label class="check"><input type="checkbox" class="tgl" name="forgotten_enabled" {{ 'checked' if cfg.forgotten.enabled }}> <strong>Send reminder emails</strong></label>
       <label class="check"><input type="checkbox" name="forgotten_in_report" {{ 'checked' if cfg.forgotten.in_report }}> Include reminder stats in the weekly admin report</label>
@@ -554,8 +589,8 @@ rest_command:
 
     <div class="section-title">Library stats</div>
     <div class="card">
-      <p class="muted">Powers the <a href="/stats">Stats</a> page. Needs Tautulli for
-        watch data and Overseerr for request accountability. Tautulli only reports
+      <p class="muted">Powers the <a href="/stats">Stats</a> page. Needs watch data (Tautulli on Plex, or the watch history source set under Media server)
+        and Overseerr for request accountability. Tautulli only reports
         <code>last_played</code> after a media-info refresh on each library, so run
         one there first if the forgotten list comes back empty.</p>
       <label class="check"><input type="checkbox" name="stats_in_report" {{ 'checked' if cfg.stats.in_report }}> <strong>Include stats in the weekly admin report</strong></label>
