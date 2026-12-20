@@ -2,6 +2,7 @@
 import hmac
 import ipaddress
 import json
+import re
 import os
 import secrets
 import smtplib
@@ -1438,6 +1439,34 @@ def _find(obj, keys):
     return None
 
 
+def _wizarr_followups(username: str):
+    from datetime import datetime, timedelta
+    from .jobs import welcome
+    from .scheduler import scheduler
+
+    def check():
+        cfg = config.load()
+        if username in db.known_usernames():
+            return
+        t = cfg.get("tautulli", {})
+        if t.get("url") and t.get("api_key"):
+            try:
+                Tautulli(t["url"], t["api_key"])._cmd("refresh_users_list")
+            except Exception:  # noqa: BLE001
+                pass
+        cfg["welcome"]["enabled"] = True   # Wizarr's own "send welcome" switch decides here
+        try:
+            welcome.run(cfg)
+        except Exception as e:  # noqa: BLE001
+            db.applog("warn", f"Wizarr welcome check failed: {e}")
+
+    db.applog("info", f"Wizarr: {username} joined; checking for them to send a welcome")
+    now = datetime.now()
+    for mins in (0.5, 3, 10, 30):
+        scheduler.add_job(check, "date", run_date=now + timedelta(minutes=mins),
+                          id=f"wizarr-{username}-{mins}", replace_existing=True)
+
+
 @app.post("/webhook/wizarr")
 async def wizarr_webhook(request: Request):
     """Wizarr → Settings → Webhooks. A new user joining gets the welcome email right away."""
@@ -1451,21 +1480,43 @@ async def wizarr_webhook(request: Request):
     elif not _is_private(request):
         return JSONResponse({"error": "set a Wizarr secret to accept webhooks from outside your network"},
                             status_code=401)
+    # Wizarr has no generic webhook: it posts to Discord, ntfy or Apprise (json://) agents.
+    # Accept any of those shapes, plus a plain JSON object with an email.
+    raw = (await request.body()).decode("utf-8", "replace")
     try:
-        payload = await request.json()
+        payload = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError:
-        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+        payload = {"message": raw}
+    if not isinstance(payload, (dict, list)):
+        payload = {"message": str(payload)}
     db.kv_touch("webhook:wizarr")
-    event = str(_find(payload, ["event", "type", "action"]) or "").lower()
+    event = str(_find(payload, ["event", "action"]) or "").lower()
     if event and not any(w in event for w in ("join", "user", "invit", "creat", "signup", "test")):
         return JSONResponse({"skipped": event})
-    if "test" in event:
-        return JSONResponse({"ok": "test received"})
+    texts = [str(_find(payload, [k]) or "") for k in ("message", "description", "body", "title")]
+    texts.append(request.headers.get("title", ""))
+    text = " ".join(t for t in texts if t).strip()
     email = _find(payload, ["email", "user_email", "mail"])
-    username = _find(payload, ["username", "user_name", "name"]) or (email or "").split("@")[0]
+    username = _find(payload, ["username", "user_name"])
+    if not username:
+        for t in texts:   # "User <name> has joined your server!"
+            m = re.search(r"\bUser\s+((?:(?!\bUser\s).)+?)\s+has joined", t)
+            if m:
+                username = m.group(1).strip()
+                break
+    if not email and not username:
+        if "test" in (event + " " + text).lower():
+            return JSONResponse({"ok": "test received"})
+        db.applog("warn", f"Wizarr webhook without a user ({text[:80] or event or 'empty'})")
+        return JSONResponse({"error": "no user in payload"})
     if not email:
-        db.applog("warn", f"Wizarr webhook without an email ({event or 'no event'})")
-        return JSONResponse({"error": "no email in payload"})
+        if not cfg["wizarr"].get("send_welcome", True):
+            return JSONResponse({"ok": True, "welcomed": False})
+        # Wizarr only sends the username. The new user shows up in Plex/Tautulli shortly after
+        # joining, so run the welcome check now and a few more times over the next half hour.
+        _wizarr_followups(str(username))
+        return JSONResponse({"ok": True, "queued": str(username)})
+    username = username or str(email).split("@")[0]
     username = str(username)
     ov = cfg["user_overrides"].setdefault(username, {})
     if not ov.get("email"):

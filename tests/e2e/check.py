@@ -5,6 +5,8 @@ Runs inside the MediaMailer image on the mm-e2e Docker network:
   python check.py test      # exercise every feature, print PASS/FAIL
 Never prints secrets. All mail goes to the Mailpit test server.
 """
+import sys
+sys.path.insert(0, "/opt/mediamailer")  # the app, inside the MediaMailer image
 import hashlib
 import hmac
 import json
@@ -102,15 +104,24 @@ def setup_jellyfin() -> str:
     key = next(k["AccessToken"] for k in c.get("/Auth/Keys", headers=h).json()["Items"]
                if k.get("AppName") == "MediaMailer")
     for name, ctype, path in (("Movies", "movies", "/media/movies"), ("Shows", "tvshows", "/media/tv")):
-        c.post("/Library/VirtualFolders", params={"name": name, "collectionType": ctype,
-                                                  "paths": path, "refreshLibrary": "true"}, headers=h)
-    end = time.time() + 180
+        r = c.post("/Library/VirtualFolders", params={"name": name, "collectionType": ctype,
+                                                      "paths": path, "refreshLibrary": "true"},
+                   json={"LibraryOptions": {"PathInfos": [{"Path": path}]}}, headers=h)
+        print(f"Jellyfin library {name}: HTTP {r.status_code}")
+    end = time.time() + 300
+    items, last_refresh = [], 0.0
     while time.time() < end:
+        if time.time() - last_refresh > 45:
+            c.post("/Library/Refresh", headers=h)
+            last_refresh = time.time()
         items = c.get("/Items", params={"Recursive": "true", "IncludeItemTypes": "Movie,Episode"},
                       headers=h).json().get("Items", [])
         if len(items) >= 2:
             break
         time.sleep(5)
+    if len(items) < 2:
+        folders = c.get("/Library/VirtualFolders", headers=h).json()
+        print("Jellyfin libraries:", [(f.get("Name"), f.get("Locations")) for f in folders])
     print(f"Jellyfin ready with {len(items)} items")
     return key
 

@@ -101,14 +101,14 @@ rest_command:
     </div>
     <div class="card">
       <h2>Wizarr <span class="hint">welcome new users the moment they accept an invite</span></h2>
-      <p class="muted small">In Wizarr → Settings → Webhooks, add <code id="wizarr-url">http://&lt;mediamailer&gt;:8484/webhook/wizarr</code>. With a secret, send it as <code>Authorization: Bearer &lt;secret&gt;</code> or <code>?secret=</code>; without one, only requests from your network are accepted.</p>
+      <p class="muted small">In Wizarr → Settings → Notifications, add an <strong>Apprise</strong> agent with the URL <code id="wizarr-url">json://&lt;mediamailer&gt;:8484/webhook/wizarr</code> and tick “User joined”. Wizarr only sends the username, so MediaMailer looks the new user up in Plex/Tautulli over the next half hour and sends the welcome email once they appear. With a secret, add <code>?-secret=&lt;secret&gt;</code> to that URL; without one, only requests from your network are accepted.</p>
       <div class="grid">
         <div><label for="wizarr_secret">Secret {{ '(saved)' if cfg.wizarr.secret }}</label><input id="wizarr_secret" type="password" name="wizarr_secret" placeholder="{{ 'leave blank to keep' if cfg.wizarr.secret else 'optional' }}"></div>
       </div>
       <label class="check"><input type="checkbox" name="wizarr_send_welcome" {{ 'checked' if cfg.wizarr.send_welcome }}> Send the welcome email when someone joins</label>
     </div>
     <script>
-      document.getElementById('wizarr-url').textContent = location.origin + '/webhook/wizarr';
+      document.getElementById('wizarr-url').textContent = 'json://' + location.host + '/webhook/wizarr';
       async function newToken(btn) {
         btn.disabled = true;
         try {

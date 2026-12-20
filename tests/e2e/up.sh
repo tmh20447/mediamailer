@@ -26,8 +26,8 @@ docker run -d --name mm-e2e-jellyfin --network $NET -v $W/media:/media jellyfin/
 
 echo "== test media for Jellyfin"
 FF=/usr/lib/jellyfin-ffmpeg/ffmpeg
-docker exec mm-e2e-jellyfin $FF -loglevel error -f lavfi -i color=c=navy:s=320x180:d=3 -c:v libx264 -t 3 "/media/movies/Big Test (2020).mkv"
-docker exec mm-e2e-jellyfin $FF -loglevel error -f lavfi -i color=c=green:s=320x180:d=3 -c:v libx264 -t 3 "/media/tv/Test Show/Season 01/Test Show - S01E01 - Pilot.mkv"
+docker exec mm-e2e-jellyfin $FF -loglevel error -f lavfi -i color=c=navy:s=640x360:d=8 -f lavfi -i anullsrc=r=48000:cl=stereo -c:v libx264 -c:a aac -t 8 "/media/movies/Big Test (2020).mkv"
+docker exec mm-e2e-jellyfin $FF -loglevel error -f lavfi -i color=c=green:s=640x360:d=8 -f lavfi -i anullsrc=r=48000:cl=stereo -c:v libx264 -c:a aac -t 8 "/media/tv/Test Show/Season 01/Test Show - S01E01 - Pilot.mkv"
 
 RUN="docker run --rm --network $NET -v $W:/e2e -v $HERE:/harness:ro -w /opt/mediamailer"
 LIVE_MOUNT=""
