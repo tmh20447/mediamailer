@@ -142,6 +142,17 @@ def _is_hard_bounce(exc: Exception) -> bool:
     return False
 
 
+def _emit(cfg: dict, event: str, kind: str, to: str, subject: str, error: str = ""):
+    try:
+        from . import events
+        data = {"kind": kind, "to": to, "subject": subject}
+        if error:
+            data["error"] = error[:300]
+        events.emit(cfg, event, data)
+    except Exception as e:  # noqa: BLE001
+        db.applog("warn", f"Event hook failed: {e}")
+
+
 def send(cfg: dict, kind: str, to: str, subject: str, html: str,
          bcc: list[str] | None = None, queue: bool = True) -> bool:
     dv = cfg.get("delivery") or {}
@@ -152,6 +163,7 @@ def send(cfg: dict, kind: str, to: str, subject: str, html: str,
         db.outbox_add(kind, to, subject, html, ",".join(bcc or []))
         db.log_email(kind, to, subject, "queued",
                      "quiet hours" if in_quiet_hours(cfg) else "batching")
+        _emit(cfg, "email.queued", kind, to, subject)
         return True
     from . import push
     try:
@@ -200,6 +212,7 @@ def send(cfg: dict, kind: str, to: str, subject: str, html: str,
                 server.login(smtp["username"], smtp["password"])
             server.sendmail(smtp["from_email"], recipients, msg.as_string())
         db.log_email(kind, to, subject, "sent")
+        _emit(cfg, "email.sent", kind, to, subject)
         return True
     except Exception as e:  # noqa: BLE001
         hard = _is_hard_bounce(e)
@@ -207,6 +220,7 @@ def send(cfg: dict, kind: str, to: str, subject: str, html: str,
         db.applog("error", f"SMTP send to {to} failed: {e}")
         if hard:
             db.bounce_add(to, str(e))
+        _emit(cfg, "email.bounced" if hard else "email.failed", kind, to, subject, str(e))
         return False
 
 

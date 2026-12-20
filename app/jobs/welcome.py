@@ -22,20 +22,7 @@ def run(cfg: dict) -> dict:
             continue
         sent = False
         if u["email"]:
-            html = mailer.render(
-                "welcome.html", server_name=server_name,
-                theme=emailmeta.theme_for(cfg, "welcome"),
-                friendly_name=u["friendly_name"],
-                title=emailmeta.text(cfg, "welcome", "title",
-                                     friendly_name=u["friendly_name"]),
-                message=emailmeta.text(cfg, "welcome", "message",
-                                       friendly_name=u["friendly_name"]),
-                prefs_url=auth.prefs_url(cfg, uname),
-                footer_note="You're receiving this because you were just given access to this Plex server.")
-            sent = mailer.send(cfg, "welcome", u["email"],
-                               emailmeta.text(cfg, "welcome", "subject",
-                                              friendly_name=u["friendly_name"]),
-                               html)
+            sent = send_welcome(cfg, uname, u["friendly_name"], u["email"])
             if sent:
                 welcomed.append(uname)
         else:
@@ -47,3 +34,17 @@ def run(cfg: dict) -> dict:
     elif welcomed:
         db.applog("info", f"Welcome sent to: {', '.join(welcomed)}")
     return {"welcomed": welcomed, "seeded": first_run}
+
+
+def send_welcome(cfg: dict, uname: str, friendly_name: str, email: str) -> bool:
+    server_name = cfg.get("server_name", "Plex")
+    html = mailer.render(
+        "welcome.html", server_name=server_name,
+        theme=emailmeta.theme_for(cfg, "welcome"),
+        friendly_name=friendly_name,
+        title=emailmeta.text(cfg, "welcome", "title", friendly_name=friendly_name),
+        message=emailmeta.text(cfg, "welcome", "message", friendly_name=friendly_name),
+        prefs_url=auth.prefs_url(cfg, uname),
+        footer_note=f"You're receiving this because you were just given access to {server_name}.")
+    return mailer.send(cfg, "welcome", email,
+                       emailmeta.text(cfg, "welcome", "subject", friendly_name=friendly_name), html)

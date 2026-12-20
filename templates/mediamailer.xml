@@ -10,7 +10,7 @@
   <Support>https://github.com/tmh20447/mediamailer/issues</Support>
   <Project>https://github.com/tmh20447/mediamailer</Project>
   <ReadMe>https://raw.githubusercontent.com/tmh20447/mediamailer/main/README.md</ReadMe>
-  <Overview>Email newsletters and notifications for your Plex server and the apps around it. Recently-added digests, request updates, new-episode alerts, "forgotten in your library" reminders, inactivity warnings, a yearly Wrapped, welcome emails and admin health alerts, all sent through your own SMTP. Includes a server page with live streams, the request queue and download queues. Configured entirely from its web UI (with optional 2FA). Integrates with Plex, Tautulli, Overseerr/Jellyseerr/Seerr, Sonarr/Radarr, Audiobookshelf, Kavita, Readarr-compatible book managers and Unraid.</Overview>
+  <Overview>Email newsletters and notifications for your Plex, Jellyfin or Emby server and the apps around it. Recently-added digests, request updates, new-episode alerts, "forgotten in your library" reminders, inactivity warnings, a yearly Wrapped, welcome emails and admin health alerts, all sent through your own SMTP. Includes a server page with live streams, the request queue and download queues. Push notifications through Apprise, a Home Assistant API and MQTT sensors, Wizarr welcomes and an RSS archive. Configured entirely from its web UI with a setup wizard (optional 2FA). Integrates with Plex, Jellyfin, Emby, Tautulli, Overseerr/Jellyseerr/Seerr, Sonarr/Radarr, Audiobookshelf, Kavita, Readarr-compatible book managers and Unraid.</Overview>
   <Category>MediaServer:Other Tools:</Category>
   <WebUI>http://[IP]:[PORT:8484]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/tmh20447/mediamailer/main/templates/mediamailer.xml</TemplateURL>
@@ -20,7 +20,7 @@
   <CPUset/>
   <DonateText/>
   <DonateLink/>
-  <ExtraSearchTerms>plex newsletter email notifications tautulli overseerr seerr jellyseerr digest</ExtraSearchTerms>
+  <ExtraSearchTerms>plex jellyfin emby newsletter email notifications tautulli overseerr seerr jellyseerr digest apprise wizarr</ExtraSearchTerms>
   <License>MIT</License>
   <Changes>See https://github.com/tmh20447/mediamailer/releases</Changes>
   <Date>2026-12-20</Date>

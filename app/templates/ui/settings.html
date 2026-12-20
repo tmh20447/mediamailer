@@ -42,6 +42,82 @@
       <p class="muted">Gmail: use an <a href="https://myaccount.google.com/apppasswords" target="_blank">app password</a>, host smtp.gmail.com, port 587, STARTTLS.</p>
     </div>
 
+    <div class="section-title" id="integrations">Integrations</div>
+    <div class="card">
+      <h2>API tokens <span class="hint">for Home Assistant and scripts</span></h2>
+      {% if cfg.api.tokens %}
+      <div class="tbl-wrap"><table class="data"><thead><tr><th scope="col" style="width:50%">Name</th><th scope="col" style="width:35%">Created</th><th scope="col" style="width:15%"></th></tr></thead><tbody>
+        {% for t in cfg.api.tokens %}<tr><td>{{ t.name }}</td><td class="muted">{{ t.created | ts }}</td>
+          <td><button class="btn small danger" formaction="/settings/api-token/revoke" formmethod="post" name="id" value="{{ t.id }}" onclick="return confirm('Revoke this token? Anything using it stops working.')">Revoke</button></td></tr>{% endfor %}
+      </tbody></table></div>
+      {% else %}<p class="muted small">No tokens yet.</p>{% endif %}
+      <div class="actions">
+        <label for="tok-name" style="position:absolute;left:-9999px">Token name</label>
+        <input id="tok-name" type="text" placeholder="Token name, e.g. Home Assistant" style="max-width:260px">
+        <button type="button" class="btn secondary small" onclick="newToken(this)">Create token</button>
+      </div>
+      <div id="tok-out" hidden class="flash" style="margin-top:12px;word-break:break-all"></div>
+      <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Home Assistant example</summary>
+<pre class="codes" style="font-size:12px;letter-spacing:0;line-height:1.5;white-space:pre-wrap"># configuration.yaml
+rest:
+  - resource: http://&lt;mediamailer&gt;:8484/api/v1/status
+    headers: { Authorization: "Bearer !secret mediamailer_token" }
+    scan_interval: 300
+    sensor:
+      - name: MediaMailer next send
+        value_template: "{{ '{{' }} value_json.next_send.name if value_json.next_send else 'none' {{ '}}' }}"
+      - name: MediaMailer failed emails
+        value_template: "{{ '{{' }} value_json.failed_7d {{ '}}' }}"
+rest_command:
+  mediamailer_send_digest:
+    url: http://&lt;mediamailer&gt;:8484/api/v1/run/digest:default
+    method: POST
+    headers: { Authorization: "Bearer !secret mediamailer_token" }</pre>
+        <p class="muted small">Endpoints: <code>GET /api/v1/status</code>, <code>GET /api/v1/emails</code>, <code>POST /api/v1/run/&lt;job&gt;</code> (calendar, inactivity, report, health, welcome, follows, flush, digest:&lt;id&gt;).</p>
+      </details>
+    </div>
+    <div class="card">
+      <h2>MQTT <span class="hint">sensors show up in Home Assistant automatically</span></h2>
+      <label class="check"><input type="checkbox" class="tgl" name="mqtt_enabled" {{ 'checked' if cfg.mqtt.enabled }}> Publish status to MQTT every 5 minutes</label>
+      <div class="grid">
+        <div><label for="mqtt_host">Broker host</label><input id="mqtt_host" type="text" name="mqtt_host" value="{{ cfg.mqtt.host }}" placeholder="192.168.1.10"></div>
+        <div><label for="mqtt_port">Port</label><input id="mqtt_port" type="number" name="mqtt_port" value="{{ cfg.mqtt.port }}"></div>
+        <div><label for="mqtt_username">Username</label><input id="mqtt_username" type="text" name="mqtt_username" value="{{ cfg.mqtt.username }}"></div>
+        <div><label for="mqtt_password">Password {{ '(saved)' if cfg.mqtt.password }}</label><input id="mqtt_password" type="password" name="mqtt_password" placeholder="{{ 'leave blank to keep' if cfg.mqtt.password }}"></div>
+        <div><label for="mqtt_topic">Base topic</label><input id="mqtt_topic" type="text" name="mqtt_topic" value="{{ cfg.mqtt.topic }}"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="mqtt_discovery" {{ 'checked' if cfg.mqtt.discovery }}> Home Assistant discovery</label>
+      <div class="actions"><button type="button" class="btn secondary small" onclick="action('/api/test-mqtt', null, this)">Publish now (save first)</button></div>
+    </div>
+    <div class="card">
+      <h2>Outgoing webhooks <span class="hint">POST a JSON event when something happens</span></h2>
+      <div><label for="webhooks_out_urls">URLs (one per line)</label><textarea id="webhooks_out_urls" name="webhooks_out_urls" rows="2" placeholder="https://example.com/hook">{{ cfg.webhooks_out.urls }}</textarea></div>
+      <div style="margin-top:10px"><label for="webhooks_out_secret">Signing secret {{ '(saved)' if cfg.webhooks_out.secret }}</label><input id="webhooks_out_secret" type="password" name="webhooks_out_secret" placeholder="{{ 'leave blank to keep' if cfg.webhooks_out.secret else 'optional' }}"></div>
+      <p class="muted small">Events: email.sent, email.failed, email.bounced, email.queued, service.down, service.up, user.joined. With a secret, each request has <code>X-MediaMailer-Signature: sha256=&lt;HMAC of the body&gt;</code>.</p>
+      <div class="actions"><button type="button" class="btn secondary small" onclick="action('/api/test-webhook-out', null, this)">Send test event (save first)</button></div>
+    </div>
+    <div class="card">
+      <h2>Wizarr <span class="hint">welcome new users the moment they accept an invite</span></h2>
+      <p class="muted small">In Wizarr → Settings → Webhooks, add <code id="wizarr-url">http://&lt;mediamailer&gt;:8484/webhook/wizarr</code>. With a secret, send it as <code>Authorization: Bearer &lt;secret&gt;</code> or <code>?secret=</code>; without one, only requests from your network are accepted.</p>
+      <div class="grid">
+        <div><label for="wizarr_secret">Secret {{ '(saved)' if cfg.wizarr.secret }}</label><input id="wizarr_secret" type="password" name="wizarr_secret" placeholder="{{ 'leave blank to keep' if cfg.wizarr.secret else 'optional' }}"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="wizarr_send_welcome" {{ 'checked' if cfg.wizarr.send_welcome }}> Send the welcome email when someone joins</label>
+    </div>
+    <script>
+      document.getElementById('wizarr-url').textContent = location.origin + '/webhook/wizarr';
+      async function newToken(btn) {
+        btn.disabled = true;
+        try {
+          const r = await fetch('/settings/api-token', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: document.getElementById('tok-name').value})});
+          const d = await r.json();
+          const out = document.getElementById('tok-out');
+          out.hidden = false; out.textContent = d.message + ' ' + d.token;
+        } finally { btn.disabled = false; }
+      }
+    </script>
+
     <div class="section-title">Delivery</div>
     <div class="card">
       <div class="grid">

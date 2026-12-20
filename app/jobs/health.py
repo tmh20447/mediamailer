@@ -56,6 +56,11 @@ def run(cfg: dict) -> dict:
         prev_up = bool(prev["is_up"]) if prev else True
         alerted = False
         if up != prev_up:
+            try:
+                from .. import events
+                events.emit(cfg, "service.up" if up else "service.down", {"service": service})
+            except Exception:  # noqa: BLE001
+                pass
             if not up:
                 _alert(cfg, service, up=False)
                 alerted = True

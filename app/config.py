@@ -39,6 +39,9 @@ SECRET_FIELDS = [
     ("push", "admin_urls"),
     ("bounces", "imap_password"),
     ("media_server", "api_key"),
+    ("webhooks_out", "secret"),
+    ("mqtt", "password"),
+    ("wizarr", "secret"),
 ]
 
 _lock = threading.Lock()
@@ -206,6 +209,25 @@ DEFAULTS = {
         "subject": "We miss you on {server_name}!",
         "message": "It looks like you haven't watched anything in a while. If you'd like to keep your access, just fire up Plex and watch something!",
         "exempt_users": [],       # usernames to skip
+    },
+    "api": {"tokens": []},      # [{name, hash (sha256), created, id}]
+    "webhooks_out": {
+        "urls": "",               # one per line
+        "secret": "",             # HMAC-SHA256 signs each body
+        "events": [],             # empty = all
+    },
+    "mqtt": {
+        "enabled": False,
+        "host": "",
+        "port": 1883,
+        "username": "",
+        "password": "",
+        "topic": "mediamailer",
+        "discovery": True,
+    },
+    "wizarr": {
+        "secret": "",             # optional; without it only LAN requests are accepted
+        "send_welcome": True,
     },
     "media_server": {
         "type": "plex",           # plex | jellyfin | emby

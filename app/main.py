@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 
 from fastapi import FastAPI, Request, UploadFile
-from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Response,
                                RedirectResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -62,6 +62,8 @@ from . import emails_ui  # noqa: E402  (per-email editor; registered before the 
 app.include_router(emails_ui.router)
 from . import server_ui  # noqa: E402  (live Server page)
 app.include_router(server_ui.router)
+from . import api_v1  # noqa: E402  (token-authenticated REST API)
+app.include_router(api_v1.router)
 
 
 def ctx(request: Request, page: str, **extra):
@@ -284,6 +286,26 @@ def public_newsletters(request: Request):
         "accent": cfg["email_theme"].get("accent", "#6366f1"),
         "newsletters": db.newsletters_list(100),
     })
+
+
+@app.get("/public/newsletters.rss")
+def public_newsletters_rss(request: Request):
+    """RSS 2.0 feed of the newsletter archive."""
+    from email.utils import formatdate
+    from xml.sax.saxutils import escape as x
+    cfg = config.load()
+    dom = cfg["app"].get("archive_domain")
+    base = (f"https://{dom}" if dom else (cfg["app"].get("base_url") or str(request.base_url))).rstrip("/")
+    name = cfg.get("server_name", "Plex")
+    items = "".join(
+        f"<item><title>{x(r['subject'])}</title><link>{base}/public/newsletters/{r['id']}</link>"
+        f"<guid isPermaLink=\"true\">{base}/public/newsletters/{r['id']}</guid>"
+        f"<pubDate>{formatdate(r['ts'])}</pubDate><category>{x(r['name'])}</category></item>"
+        for r in db.newsletters_list(50))
+    xml = ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+           f"<title>{x(name)} newsletters</title><link>{base}/public/newsletters</link>"
+           f"<description>What's new on {x(name)}</description>{items}</channel></rss>")
+    return Response(xml, media_type="application/rss+xml")
 
 
 @app.get("/public/newsletters/{nid}", response_class=HTMLResponse)
@@ -672,6 +694,19 @@ async def save_settings(request: Request):
               imap_folder=f("imap_folder") or "INBOX")
     if f("imap_password"):
         bc["imap_password"] = f("imap_password")
+    wo = cfg["webhooks_out"]
+    wo["urls"] = str(form.get("webhooks_out_urls", "")).strip()
+    if f("webhooks_out_secret"):
+        wo["secret"] = f("webhooks_out_secret")
+    mq = cfg["mqtt"]
+    mq.update(enabled=fb("mqtt_enabled"), host=f("mqtt_host"), port=fint("mqtt_port", 1883),
+              username=f("mqtt_username"), topic=f("mqtt_topic") or "mediamailer",
+              discovery=fb("mqtt_discovery"))
+    if f("mqtt_password"):
+        mq["password"] = f("mqtt_password")
+    cfg["wizarr"]["send_welcome"] = fb("wizarr_send_welcome")
+    if f("wizarr_secret"):
+        cfg["wizarr"]["secret"] = f("wizarr_secret")
     cfg["push"]["enabled"] = fb("push_enabled")
     if f("push_admin_urls"):
         cfg["push"]["admin_urls"] = str(form.get("push_admin_urls", "")).strip()
@@ -1060,6 +1095,41 @@ def action_detect_name():
 
 # ---------- Connection tests ----------
 
+@app.post("/settings/api-token")
+async def create_api_token(request: Request):
+    body = await request.json()
+    cfg = config.load()
+    token = api_v1.new_token(cfg, str(body.get("name") or "Home Assistant"))
+    config.save(cfg)
+    return JSONResponse({"ok": True, "token": token,
+                         "message": "Token created. Copy it now: it won't be shown again."})
+
+
+@app.post("/settings/api-token/revoke")
+async def revoke_api_token(request: Request):
+    form = await request.form()
+    cfg = config.load()
+    tid = str(form.get("id", ""))
+    cfg["api"]["tokens"] = [t for t in cfg["api"]["tokens"] if t.get("id") != tid]
+    config.save(cfg)
+    return RedirectResponse("/settings#integrations", status_code=303)
+
+
+@app.post("/api/test-webhook-out")
+def test_webhook_out():
+    from . import events
+    n = events.emit(config.load(), "test", {"message": "Hello from MediaMailer"}, wait=True)
+    return JSONResponse({"ok": bool(n), "message": f"Sent a test event to {n} URL(s)." if n
+                         else "No webhook URLs saved yet."})
+
+
+@app.post("/api/test-mqtt")
+def test_mqtt():
+    from . import mqtt
+    ok, msg = mqtt.publish(config.load())
+    return JSONResponse({"ok": ok, "message": msg})
+
+
 @app.post("/api/test-push")
 async def api_test_push(request: Request):
     from . import push
@@ -1308,6 +1378,67 @@ def _is_private(request: Request) -> bool:
     except ValueError:
         return False
     return ip.is_private or ip.is_loopback
+
+
+def _find(obj, keys):
+    """First value for any of `keys` anywhere in a nested dict/list."""
+    if isinstance(obj, dict):
+        for k in keys:
+            if obj.get(k):
+                return obj[k]
+        for v in obj.values():
+            r = _find(v, keys)
+            if r:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = _find(v, keys)
+            if r:
+                return r
+    return None
+
+
+@app.post("/webhook/wizarr")
+async def wizarr_webhook(request: Request):
+    """Wizarr → Settings → Webhooks. A new user joining gets the welcome email right away."""
+    cfg = config.load()
+    secret = cfg["wizarr"].get("secret")
+    if secret:
+        given = request.headers.get("authorization", "").removeprefix("Bearer ").strip() \
+            or request.query_params.get("secret", "")
+        if not hmac.compare_digest(given.encode(), secret.encode()):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+    elif not _is_private(request):
+        return JSONResponse({"error": "set a Wizarr secret to accept webhooks from outside your network"},
+                            status_code=401)
+    try:
+        payload = await request.json()
+    except json.JSONDecodeError:
+        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+    db.kv_touch("webhook:wizarr")
+    event = str(_find(payload, ["event", "type", "action"]) or "").lower()
+    if event and not any(w in event for w in ("join", "user", "invit", "creat", "signup", "test")):
+        return JSONResponse({"skipped": event})
+    if "test" in event:
+        return JSONResponse({"ok": "test received"})
+    email = _find(payload, ["email", "user_email", "mail"])
+    username = _find(payload, ["username", "user_name", "name"]) or (email or "").split("@")[0]
+    if not email:
+        db.applog("warn", f"Wizarr webhook without an email ({event or 'no event'})")
+        return JSONResponse({"error": "no email in payload"})
+    username = str(username)
+    ov = cfg["user_overrides"].setdefault(username, {})
+    if not ov.get("email"):
+        ov["email"] = str(email)
+        config.save(cfg)
+    from . import events
+    events.emit(cfg, "user.joined", {"username": username, "email": email, "source": "wizarr"})
+    sent = False
+    if cfg["wizarr"].get("send_welcome", True) and username not in db.known_usernames():
+        from .jobs import welcome
+        sent = welcome.send_welcome(cfg, username, username, str(email))
+        db.add_known_user(username, welcomed=sent)
+    return JSONResponse({"ok": True, "welcomed": sent})
 
 
 @app.post("/webhook/overseerr")

@@ -237,7 +237,7 @@ def set_session(response, username: str) -> None:
 # ---------- middleware ----------
 
 PUBLIC_PATHS = {"/health", "/login", "/login/2fa", "/setup", "/logout", "/prefs"}
-PUBLIC_PREFIXES = ("/static/", "/webhook/", "/public/", "/media/")
+PUBLIC_PREFIXES = ("/static/", "/webhook/", "/public/", "/media/", "/api/v1/")
 FRAMEABLE_PREFIXES = ("/public/",)
 
 
@@ -294,7 +294,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 return resp
         if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
             if (request.method not in ("GET", "HEAD")
-                    and not path.startswith("/webhook/")
+                    and not path.startswith(("/webhook/", "/api/v1/"))
                     and path != "/prefs"
                     and _cross_site(request)):
                 return JSONResponse({"ok": False, "message": "Cross-site request blocked."},

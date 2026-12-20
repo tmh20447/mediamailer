@@ -2,7 +2,16 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.4.0] - 2026-12-20
+## [1.5.0] - 2026-12-20
+
+### Added
+- REST API for Home Assistant and scripts (`/api/v1/status`, `/api/v1/emails`, `/api/v1/run/<job>`), authenticated with API tokens created in Settings → Integrations. Only a hash of each token is stored.
+- MQTT publishing with Home Assistant discovery: next send, held, bounced, failed and sent-today sensors on one "MediaMailer" device.
+- Outgoing webhooks: email.sent / failed / bounced / queued, service.down / up and user.joined events, optionally signed with HMAC-SHA256.
+- Wizarr webhook (`/webhook/wizarr`): someone accepting an invite gets the welcome email right away and is added to Users with their email.
+- RSS feed of the newsletter archive at `/public/newsletters.rss`.
+
+ - 2026-12-20
 
 ### Added
 - Jellyfin and Emby support (Settings → Media server). Recently added (digests), new-episode alerts for followed shows, the user list, now playing, poster proxying and health checks come straight from Jellyfin/Emby.

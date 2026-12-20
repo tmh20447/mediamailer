@@ -8,3 +8,4 @@ itsdangerous==2.2.0
 cryptography==51.0.1
 tzdata==2026.6
 apprise==2.4.0
+paho-mqtt==2.2.0

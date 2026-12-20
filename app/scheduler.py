@@ -111,6 +111,11 @@ def reschedule():
         scheduler.add_job(lambda: bounces.run(_cfg()), IntervalTrigger(minutes=30),
                           id="bounce_check", name="Bounce mailbox check")
 
+    if (cfg.get("mqtt") or {}).get("enabled"):
+        from . import mqtt
+        scheduler.add_job(lambda: mqtt.publish(_cfg()), IntervalTrigger(minutes=5),
+                          id="mqtt", name="MQTT status publish")
+
     db.applog("info", f"Scheduler updated: {[j.id for j in scheduler.get_jobs()]}")
 
 
