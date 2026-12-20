@@ -85,6 +85,7 @@ def decrypt_value(value: str) -> str:
 DEFAULTS = {
     "app": {
         "base_url": "",           # external URL of this app (optional, for links)
+        "sidebar_logo": "",       # "" = same as the email logo, "mediamailer" = app icon, or an uploaded file
         "archive_domain": "",     # e.g. newsletters.example.com — public-only host
         "timezone": os.environ.get("TZ", "America/New_York"),
     },
@@ -248,6 +249,7 @@ DEFAULTS = {
         "imap_user": "",
         "imap_password": "",
         "imap_folder": "INBOX",
+        "imap_verify_tls": True,  # turn off only for a self-signed mail server
     },
     "push": {
         "enabled": False,

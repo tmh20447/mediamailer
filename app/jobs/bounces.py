@@ -7,6 +7,7 @@ sending account so bad addresses stop getting mail.
 import email
 import imaplib
 import re
+import ssl
 
 from .. import db
 
@@ -41,7 +42,12 @@ def run(cfg: dict) -> int:
         return 0
     marked = 0
     try:
-        box = imaplib.IMAP4_SSL(bc["imap_host"], int(bc.get("imap_port") or 993), timeout=30)
+        ctx = ssl.create_default_context()
+        if not bc.get("imap_verify_tls", True):
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        box = imaplib.IMAP4_SSL(bc["imap_host"], int(bc.get("imap_port") or 993),
+                                ssl_context=ctx, timeout=30)
         with box:
             box.login(bc.get("imap_user") or cfg["smtp"].get("username", ""),
                       bc.get("imap_password") or cfg["smtp"].get("password", ""))

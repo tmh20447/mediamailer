@@ -63,12 +63,13 @@ RUNNABLE = {
     "welcome": lambda cfg: __import__("app.jobs.welcome", fromlist=["x"]).run(cfg),
     "follows": lambda cfg: __import__("app.jobs.follows", fromlist=["x"]).run(cfg),
     "flush": lambda cfg: {"sent": mailer.flush_outbox(cfg, force=True)},
+    "bounces": lambda cfg: {"marked": __import__("app.jobs.bounces", fromlist=["x"]).run(cfg)},
 }
 
 
 @router.post("/run/{job}")
 def api_run(job: str, request: Request):
-    """job: calendar | inactivity | report | health | welcome | follows | flush | digest:<id>"""
+    """job: calendar | inactivity | report | health | welcome | follows | flush | bounces | digest:<id>"""
     if not _authorized(request):
         return _deny()
     cfg = config.load()

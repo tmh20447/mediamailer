@@ -197,19 +197,50 @@ ALLOWED_IMG = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 MAX_IMG_BYTES = 3 * 1024 * 1024
 
 
+def _back(form, default="/digests") -> str:
+    back = str(form.get("back") or default)
+    return back if back.startswith("/") and not back.startswith("//") else default
+
+
 @app.post("/images/upload")
-async def images_upload(file: UploadFile):
+async def images_upload(request: Request):
+    form = await request.form()
+    file = form.get("file")
+    back = _back(form)
+    if not hasattr(file, "read"):
+        return RedirectResponse(back, status_code=303)
     name = os.path.basename(file.filename or "").replace(" ", "_")
     if not name or not name.lower().endswith(ALLOWED_IMG):
-        return RedirectResponse("/digests", status_code=303)
+        return RedirectResponse(back, status_code=303)
     data = await file.read()
     if len(data) > MAX_IMG_BYTES:
-        return RedirectResponse("/digests", status_code=303)
+        return RedirectResponse(back, status_code=303)
     os.makedirs(mailer.IMAGES_DIR, exist_ok=True)
     with open(os.path.join(mailer.IMAGES_DIR, name), "wb") as f:
         f.write(data)
+    use = str(form.get("use_as") or "")
+    if use in ("email", "both", "app"):
+        cfg = config.load()
+        if use in ("email", "both"):
+            cfg["email_theme"]["logo_image"] = name
+        if use in ("app", "both"):
+            cfg["app"]["sidebar_logo"] = name
+        config.save(cfg)
     db.applog("info", f"Image uploaded: {name} ({len(data) // 1024} KB)")
-    return RedirectResponse("/digests", status_code=303)
+    return RedirectResponse(back, status_code=303)
+
+
+@app.post("/settings/branding")
+async def save_branding(request: Request):
+    form = await request.form()
+    cfg = config.load()
+    imgs = set(mailer.list_images())
+    email_logo = str(form.get("email_logo", ""))
+    side = str(form.get("sidebar_logo", ""))
+    cfg["email_theme"]["logo_image"] = email_logo if email_logo in imgs else ""
+    cfg["app"]["sidebar_logo"] = side if side in imgs or side in ("", "mediamailer") else ""
+    config.save(cfg)
+    return RedirectResponse("/settings?saved=1#branding", status_code=303)
 
 
 @app.post("/images/delete")
@@ -219,7 +250,13 @@ async def images_delete(request: Request):
     path = os.path.join(mailer.IMAGES_DIR, name)
     if name and os.path.isfile(path):
         os.remove(path)
-    return RedirectResponse("/digests", status_code=303)
+        cfg = config.load()
+        if cfg["email_theme"].get("logo_image") == name:
+            cfg["email_theme"]["logo_image"] = ""
+        if cfg["app"].get("sidebar_logo") == name:
+            cfg["app"]["sidebar_logo"] = ""
+        config.save(cfg)
+    return RedirectResponse(_back(form), status_code=303)
 
 
 @app.get("/media/{name}")
@@ -695,7 +732,7 @@ async def save_settings(request: Request):
     bc = cfg["bounces"]
     bc.update(imap_enabled=fb("imap_enabled"), imap_host=f("imap_host"),
               imap_port=fint("imap_port", 993), imap_user=f("imap_user"),
-              imap_folder=f("imap_folder") or "INBOX")
+              imap_folder=f("imap_folder") or "INBOX", imap_verify_tls=not fb("imap_insecure"))
     if f("imap_password"):
         bc["imap_password"] = f("imap_password")
     wo = cfg["webhooks_out"]
@@ -794,7 +831,6 @@ async def save_settings(request: Request):
         header_title=f("theme_header_title"),
         header_align=f("theme_header_align", "left") or "left",
         footer_text=f("theme_footer_text"),
-        logo_image=f("theme_logo_image"),
     )
 
     cfg["requests"].update(

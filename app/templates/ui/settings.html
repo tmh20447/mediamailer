@@ -152,6 +152,7 @@ rest_command:
           <div><label for="imap_password">Password {{ '(saved)' if cfg.bounces.imap_password }}</label><input id="imap_password" type="password" name="imap_password" placeholder="{{ 'leave blank to keep' if cfg.bounces.imap_password }}"></div>
           <div><label for="imap_folder">Folder</label><input id="imap_folder" type="text" name="imap_folder" value="{{ cfg.bounces.imap_folder }}"></div>
         </div>
+        <label class="check"><input type="checkbox" name="imap_insecure" {{ 'checked' if not cfg.bounces.imap_verify_tls }}> My mail server uses a self-signed certificate (skip the certificate check)</label>
       </details>
     </div>
 
@@ -387,6 +388,40 @@ rest_command:
       <p class="muted">Requires one extra path on the container: <code>/var/local/emhttp</code> → <code>/unraid</code> (read-only). The install script adds it automatically.</p>
     </div>
 
+    <div class="section-title" id="branding">Branding</div>
+    <div class="card">
+      <h2>Logo <span class="hint">png, jpg, gif or webp, up to 3 MB</span></h2>
+      {% set ns_imgs = images %}
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">
+        <div style="text-align:center"><div class="muted small" style="margin-bottom:6px">In emails</div>
+          {% if cfg.email_theme.logo_image %}<img src="/media/{{ cfg.email_theme.logo_image }}" alt="Email logo" style="height:56px;max-width:200px;object-fit:contain;border-radius:8px;background:var(--panel2);padding:6px">{% else %}<div class="muted small" style="height:56px;display:grid;place-items:center;padding:0 12px;border-radius:8px;background:var(--panel2)">Server name as text</div>{% endif %}</div>
+        <div style="text-align:center"><div class="muted small" style="margin-bottom:6px">In this app</div>
+          {% set s = cfg.app.sidebar_logo %}{% set si = s if s and s != 'mediamailer' else (cfg.email_theme.logo_image if s != 'mediamailer' else '') %}
+          <img src="{{ '/media/' ~ si if si else '/static/icon.png' }}" alt="App logo" style="height:56px;max-width:200px;object-fit:contain;border-radius:8px;background:var(--panel2);padding:6px"></div>
+      </div>
+      <div class="grid">
+        <div><label for="email_logo">Email logo</label>
+          <select id="email_logo" name="email_logo" form="branding-form"><option value="">None: show the server name</option>
+            {% for img in images %}<option value="{{ img }}" {{ 'selected' if cfg.email_theme.logo_image == img }}>{{ img }}</option>{% endfor %}</select></div>
+        <div><label for="sidebar_logo">App logo (sidebar)</label>
+          <select id="sidebar_logo" name="sidebar_logo" form="branding-form">
+            <option value="" {{ 'selected' if not cfg.app.sidebar_logo }}>Same as the email logo</option>
+            <option value="mediamailer" {{ 'selected' if cfg.app.sidebar_logo == 'mediamailer' }}>MediaMailer icon</option>
+            {% for img in images %}<option value="{{ img }}" {{ 'selected' if cfg.app.sidebar_logo == img }}>{{ img }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="actions"><button class="btn secondary small" type="submit" form="branding-form">Save logos</button></div>
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+        <label for="logo-file">Upload a new image</label>
+        <div class="actions" style="margin-top:0">
+          <input id="logo-file" type="file" name="file" form="upload-form" accept=".png,.jpg,.jpeg,.gif,.webp" style="max-width:300px">
+          <label for="use_as" style="position:absolute;left:-9999px">Use it as</label>
+          <select id="use_as" name="use_as" form="upload-form" style="max-width:240px"><option value="both">Use as email and app logo</option><option value="email">Use as email logo</option><option value="app">Use as app logo</option><option value="">Just upload it</option></select>
+          <button class="btn small" type="submit" form="upload-form">Upload</button>
+        </div>
+        <p class="muted small">All uploaded images, including banners, are on the <a href="/digests">Digests</a> page.</p>
+      </div>
+    </div>
+
     <div class="section-title">Email appearance</div>
     <div class="card">
       <div class="grid">
@@ -424,13 +459,7 @@ rest_command:
             document.getElementById('theme_card').value = c; }
         </script>
         <div><label>Footer text (empty = default)</label><input type="text" name="theme_footer_text" value="{{ cfg.email_theme.footer_text }}"></div>
-        <div><label>Logo (replaces header text)</label>
-          <select name="theme_logo_image">
-            <option value="">No logo — use text</option>
-            {% for img in images %}
-            <option value="{{ img }}" {{ 'selected' if cfg.email_theme.logo_image == img }}>{{ img }}</option>
-            {% endfor %}
-          </select></div>
+        <div><label>Logo</label><p class="muted small" style="margin:6px 0 0">Set in <a href="#branding">Branding</a> above.</p></div>
       </div>
       {% if cfg.email_theme.logo_image %}
       <p style="margin-top:12px;"><img src="/media/{{ cfg.email_theme.logo_image }}" style="max-height:52px;background:{{ cfg.email_theme.accent }};padding:8px;border-radius:8px;"></p>
@@ -545,4 +574,6 @@ rest_command:
       <button class="btn" type="submit">Save settings</button>
     </div>
   </form>
+<form id="branding-form" method="post" action="/settings/branding" hidden></form>
+<form id="upload-form" method="post" action="/images/upload" enctype="multipart/form-data" hidden><input type="hidden" name="back" value="/settings#branding"></form>
 {% endblock %}

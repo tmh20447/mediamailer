@@ -81,6 +81,7 @@
   <div class="card" style="margin-top:18px;">
     <h2>Newsletter images <span class="hint">embedded inside emails — logos, banners, promos (png/jpg/gif/webp, max 3 MB)</span></h2>
     <form method="post" action="/images/upload" enctype="multipart/form-data" class="actions" style="margin-bottom:14px;">
+      <input type="hidden" name="back" value="/digests">
       <input type="file" name="file" accept=".png,.jpg,.jpeg,.gif,.webp" style="max-width:320px;">
       <button class="btn small">Upload</button>
     </form>

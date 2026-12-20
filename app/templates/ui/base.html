@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MediaMailer</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v={{ version if version is defined else '' }}">
+  <link rel="icon" type="image/png" href="/static/icon.png">
 </head>
 <body>
   <div class="shell">
   <aside class="side">
-    <a class="brand" href="/">{% if cfg is defined and cfg.email_theme and cfg.email_theme.logo_image %}<img src="/media/{{ cfg.email_theme.logo_image }}" alt="">{% else %}<img src="/static/icon.png" alt="">{% endif %}<span><b>MediaMailer</b>{% if version is defined %}<small>{{ "dev build" if version == "dev" else "v" ~ version }}</small>{% endif %}</span></a>
+    {% set side = (cfg.app.sidebar_logo if cfg is defined and cfg.app else '') %}
+    {% set side_img = side if side and side != 'mediamailer' else ((cfg.email_theme.logo_image if cfg is defined and cfg.email_theme and side != 'mediamailer') or '') %}
+    <a class="brand" href="/">{% if side_img %}<img src="/media/{{ side_img }}" alt="">{% else %}<img src="/static/icon.png" alt="">{% endif %}<span><b>MediaMailer</b>{% if version is defined %}<small>{{ "dev build" if version == "dev" else "v" ~ version }}</small>{% endif %}</span></a>
     <nav class="nav" aria-label="Main">
     <span class="grp">MAIL</span>
     <a class="link {{ 'active' if page == 'dashboard' }}" href="/"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M3 6h18M3 18h12"/></svg>Overview</a>
