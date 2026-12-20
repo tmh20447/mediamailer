@@ -13,6 +13,8 @@
           <input type="hidden" name="username" value="{{ u.username }}"></td>
         <td><input type="email" name="email" value="{{ u.email }}" placeholder="no email">
           {% if u.email and u.email_source %}<br><span class="muted" style="font-size:11px;">email from {{ u.email_source }}</span>{% endif %}
+          {% if u.email and bounced.get(u.email.lower()) %}<br><span class="pill down" title="{{ bounced[u.email.lower()].reason }}">bounced</span>
+            <button class="btn small secondary" formaction="/users/clear-bounce" name="email" value="{{ u.email }}" style="margin-left:4px">Retry address</button>{% endif %}
           {% if cfg.push.enabled %}{% set ov = cfg.user_overrides.get(u.username, {}) %}
           <div style="display:flex;gap:6px;margin-top:6px">
             <select name="notify_via" aria-label="Notify via" style="max-width:110px;padding:6px 8px;font-size:12.5px">

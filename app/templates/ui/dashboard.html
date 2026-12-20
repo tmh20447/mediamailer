@@ -72,7 +72,7 @@
         <td class="muted tnum nowrap">{{ e.ts | tsshort }}</td>
         <td title="{{ e.subject }}">{{ e.subject }}<div class="muted small">{{ e.kind }}</div></td>
         <td>{{ e.recipient }}</td>
-        <td><span class="pill {{ 'up' if e.status == 'sent' else 'down' }}" {% if e.detail %}title="{{ e.detail }}"{% endif %}>{{ 'Delivered' if e.status == 'sent' else e.status|capitalize }}</span></td>
+        <td><span class="pill {{ {'sent':'up','queued':'na','skipped':'warn'}.get(e.status, 'down') }}" {% if e.detail %}title="{{ e.detail }}"{% endif %}>{{ {'sent':'Delivered','queued':'Held','skipped':'Skipped','bounced':'Bounced'}.get(e.status, e.status|capitalize) }}</span></td>
       </tr>
       {% endfor %}
       </tbody>
@@ -84,6 +84,12 @@
     <h2 style="margin:0;font-size:15px;font-weight:600">Needs you</h2>
     {% if failed %}
     <div class="notice warn"><b>{{ failed|length }} email{{ 's' if failed|length != 1 }} failed this week</b><span>Latest: {{ failed[0].subject }} → {{ failed[0].recipient }}</span><a href="/logs" class="small">See why</a></div>
+    {% endif %}
+    {% if bounced %}
+    <div class="notice warn"><b>{{ bounced|length }} address{{ 'es' if bounced|length != 1 }} bounced</b><span>{{ bounced[0].email }}{% if bounced|length > 1 %} and {{ bounced|length - 1 }} more{% endif %}. Emails to them are paused.</span><a href="/users" class="small">Fix on Users</a></div>
+    {% endif %}
+    {% if held %}
+    <div class="notice"><b>{{ held }} email{{ 's' if held != 1 }} held</b><span>{{ 'Quiet hours are on.' if quiet else 'Waiting to be combined.' }}</span><button class="btn small secondary" style="align-self:flex-start;margin-top:6px" onclick="action('/action/flush-outbox', null, this)">Send now</button></div>
     {% endif %}
     <div class="notice" id="req-notice" hidden><b id="req-count"></b><span id="req-age"></span><a href="/server" class="small">Review on Server</a></div>
     {% for r in flagged %}
@@ -97,7 +103,7 @@
     {% if not webhook_ts and cfg.requests.enabled %}
     <div class="notice"><b>Seerr webhook not connected</b><span>Point Seerr's webhook at <code>/webhook/overseerr</code> to get request emails.</span></div>
     {% endif %}
-    {% if not failed and not flagged and (webhook_ts or not cfg.requests.enabled) %}
+    {% if not failed and not flagged and not bounced and not held and (webhook_ts or not cfg.requests.enabled) %}
     <div class="notice" id="all-clear"><b>All clear</b><span>Nothing waiting on you.</span></div>
     {% endif %}
     <div class="chips" aria-label="Connections" style="padding-top:6px">

@@ -37,6 +37,7 @@ SECRET_FIELDS = [
     ("bookshelf", "api_key"),
     ("requests", "forward_url"),
     ("push", "admin_urls"),
+    ("bounces", "imap_password"),
 ]
 
 _lock = threading.Lock()
@@ -205,6 +206,21 @@ DEFAULTS = {
         "message": "It looks like you haven't watched anything in a while. If you'd like to keep your access, just fire up Plex and watch something!",
         "exempt_users": [],       # usernames to skip
     },
+    "delivery": {
+        "quiet_enabled": False,
+        "quiet_start": 22,        # hour, server time zone
+        "quiet_end": 8,
+        "batch_minutes": 0,       # 0 = send right away; else combine updates per user
+        "skip_bounced": True,
+    },
+    "bounces": {
+        "imap_enabled": False,
+        "imap_host": "",
+        "imap_port": 993,
+        "imap_user": "",
+        "imap_password": "",
+        "imap_folder": "INBOX",
+    },
     "push": {
         "enabled": False,
         "admin_urls": "",       # Apprise URLs, one per line
@@ -272,6 +288,7 @@ DEFAULTS = {
         "check_interval_min": 30,
         "watchlist_autofollow": False,   # sync server owner's Plex watchlist shows
         "watchlist_user": "",            # which MediaMailer user receives those emails
+        "auto_follow_requests": True,    # requesting a show follows it
     },
     "unraid_mon": {
         "parity_enabled": False,
@@ -315,6 +332,7 @@ def default_digest(did: str = "default") -> dict:
         "recipients_mode": "all_users",
         "custom_recipients": [],
         "libraries_exclude": [],
+        "personalize": False,
         "sections": [
             {"type": "recently_added", "title": "Recently Added", "media": "all"},
         ],

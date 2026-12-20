@@ -97,7 +97,7 @@ def dashboard(request: Request):
     checks = [j for j in jobs if not j["sends"]]
     emails = db.recent_emails(12)
     week_ago = datetime.now().timestamp() - 7 * 86400
-    failed = [e for e in db.recent_emails(300) if e["status"] != "sent" and e["ts"] >= week_ago]
+    failed = [e for e in db.recent_emails(300) if e["status"] in ("error", "bounced") and e["ts"] >= week_ago]
     conns = [(name, bool(ok)) for name, ok in [
         ("SMTP", smtp_ok), ("Plex", cfg["plex"].get("token")),
         ("Tautulli", cfg["tautulli"].get("api_key")), ("Seerr", cfg["overseerr"].get("api_key")),
@@ -110,6 +110,8 @@ def dashboard(request: Request):
         flagged=[r for r in db.all_inactivity() if r["flagged_for_removal"]],
         webhook_ts=db.kv_ts("webhook:overseerr"),
         email_catalog=emailmeta.CATALOG,
+        bounced=db.bounces_all(), held=len(db.outbox_all()),
+        quiet=mailer.in_quiet_hours(cfg),
     ))
 
 
@@ -230,6 +232,7 @@ def users_page(request: Request):
     inact = {r["username"]: r for r in db.all_inactivity()}
     return templates.TemplateResponse(request, "users.html", ctx(
         request, "users", users=users, inact=inact,
+        bounced={b["email"]: b for b in db.bounces_all()},
         human_ago=inactivity.human_ago,
     ))
 
@@ -655,6 +658,18 @@ async def save_settings(request: Request):
                        from_name=f("smtp_from_name"), from_email=f("smtp_from_email"))
     if f("smtp_password"):
         cfg["smtp"]["password"] = f("smtp_password")
+    dv = cfg["delivery"]
+    dv["quiet_enabled"] = fb("quiet_enabled")
+    dv["quiet_start"] = max(0, min(23, fint("quiet_start", 22)))
+    dv["quiet_end"] = max(0, min(23, fint("quiet_end", 8)))
+    dv["batch_minutes"] = max(0, fint("batch_minutes", 0))
+    dv["skip_bounced"] = fb("skip_bounced")
+    bc = cfg["bounces"]
+    bc.update(imap_enabled=fb("imap_enabled"), imap_host=f("imap_host"),
+              imap_port=fint("imap_port", 993), imap_user=f("imap_user"),
+              imap_folder=f("imap_folder") or "INBOX")
+    if f("imap_password"):
+        bc["imap_password"] = f("imap_password")
     cfg["push"]["enabled"] = fb("push_enabled")
     if f("push_admin_urls"):
         cfg["push"]["admin_urls"] = str(form.get("push_admin_urls", "")).strip()
@@ -814,6 +829,7 @@ async def save_settings(request: Request):
         check_interval_min=fint("follows_interval", 30),
         watchlist_autofollow=fb("watchlist_autofollow"),
         watchlist_user=f("watchlist_user"),
+        auto_follow_requests=fb("auto_follow_requests"),
     )
     cfg["unraid_mon"].update(
         parity_enabled=fb("parity_enabled"),
@@ -864,6 +880,7 @@ async def save_digest(request: Request):
         subject=f("subject") or d["subject"],
         intro=f("intro") or d["intro"],
         include_posters=form.get("include_posters") == "on",
+        personalize=form.get("personalize") == "on",
         recipients_mode=f("recipients_mode", "all_users"),
         custom_recipients=_split_list(f("custom_recipients")),
         libraries_exclude=_split_list(f("libraries_exclude")),
@@ -1242,6 +1259,19 @@ async def save_user(request: Request):
             ov["push_url"] = str(form.get("push_url", "")).strip()
         config.save(cfg)
     return RedirectResponse("/users", status_code=303)
+
+
+@app.post("/users/clear-bounce")
+async def clear_bounce(request: Request):
+    form = await request.form()
+    db.bounce_clear(str(form.get("email", "")))
+    return RedirectResponse(str(form.get("back") or "/users"), status_code=303)
+
+
+@app.post("/action/flush-outbox")
+def flush_outbox_now():
+    n = mailer.flush_outbox(config.load(), force=True)
+    return JSONResponse({"ok": True, "message": f"Sent {n} held email{'s' if n != 1 else ''}."})
 
 
 @app.post("/users/unflag")

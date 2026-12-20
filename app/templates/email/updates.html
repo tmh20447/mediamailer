@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2 style="margin:0 0 6px;font-size:22px;">{{ subject }}</h2>
+  <p style="margin:0 0 18px;color:#9ca3af;font-size:14px;">A few things happened while we held your mail.</p>
+  {% for e in entries %}
+  <div style="padding:14px 0;border-top:1px solid rgba(255,255,255,.1);">
+    <div style="font-weight:700;font-size:16px;margin-bottom:4px;">{{ e.subject }}</div>
+    <div style="color:#d1d5db;font-size:14px;line-height:1.5;">{{ e.text | nl2br }}</div>
+  </div>
+  {% endfor %}
+{% endblock %}

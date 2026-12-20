@@ -1,0 +1,60 @@
+"""Read bounce reports (DSNs) from an IMAP mailbox and mark addresses as bounced.
+
+Mail servers often accept a message and only later send back a
+"Delivery Status Notification". This reads those from the inbox of the
+sending account so bad addresses stop getting mail.
+"""
+import email
+import imaplib
+import re
+
+from .. import db
+
+_FINAL = re.compile(r"^(?:Final|Original)-Recipient:\s*rfc822;\s*<?([^\s>]+@[^\s>]+)>?", re.I | re.M)
+_STATUS = re.compile(r"^Status:\s*([245])\.\d+\.\d+", re.I | re.M)
+
+
+def parse_dsn(raw: bytes) -> list[tuple[str, str]]:
+    """[(address, reason)] for permanent failures (status 5.x.x) in one message."""
+    msg = email.message_from_bytes(raw)
+    text = ""
+    for part in msg.walk():
+        ctype = part.get_content_type()
+        if ctype in ("message/delivery-status", "text/plain"):
+            payload = part.get_payload(decode=True)
+            if payload is None and isinstance(part.get_payload(), list):
+                payload = "\n".join(str(p) for p in part.get_payload()).encode()
+            if payload:
+                text += payload.decode("utf-8", "replace") + "\n"
+    statuses = _STATUS.findall(text)
+    if statuses and "5" not in statuses:
+        return []  # only delays / successes
+    found = []
+    for addr in _FINAL.findall(text):
+        found.append((addr.lower(), (msg.get("Subject") or "bounce").strip()[:200]))
+    return list(dict.fromkeys(found))
+
+
+def run(cfg: dict) -> int:
+    bc = cfg.get("bounces") or {}
+    if not bc.get("imap_enabled") or not bc.get("imap_host"):
+        return 0
+    marked = 0
+    try:
+        box = imaplib.IMAP4_SSL(bc["imap_host"], int(bc.get("imap_port") or 993), timeout=30)
+        with box:
+            box.login(bc.get("imap_user") or cfg["smtp"].get("username", ""),
+                      bc.get("imap_password") or cfg["smtp"].get("password", ""))
+            box.select(bc.get("imap_folder") or "INBOX")
+            _, data = box.search(None, '(UNSEEN OR FROM "MAILER-DAEMON" FROM "postmaster")')
+            for num in (data[0] or b"").split():
+                _, parts = box.fetch(num, "(RFC822)")
+                raw = parts[0][1] if parts and isinstance(parts[0], tuple) else b""
+                for addr, reason in parse_dsn(raw):
+                    db.bounce_add(addr, reason)
+                    db.applog("warn", f"Bounce report: {addr} ({reason})")
+                    marked += 1
+                box.store(num, "+FLAGS", "\\Seen")
+    except Exception as e:  # noqa: BLE001
+        db.applog("warn", f"Bounce mailbox check failed: {e}")
+    return marked

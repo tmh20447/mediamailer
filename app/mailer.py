@@ -108,8 +108,51 @@ def resolve_inline_images(cfg: dict, html: str) -> str:
     return html
 
 
+# Event-driven emails that may wait for quiet hours / be combined into one.
+DEFERRABLE = {"request", "follow"}
+# Codes that mean "this address will never work", not "try later".
+HARD_BOUNCE_CODES = {550, 551, 553, 554}
+
+
+def in_quiet_hours(cfg: dict, now=None) -> bool:
+    dv = cfg.get("delivery") or {}
+    if not dv.get("quiet_enabled"):
+        return False
+    import datetime as _dt
+    h = (now or _dt.datetime.now()).hour
+    start, end = int(dv.get("quiet_start", 22)), int(dv.get("quiet_end", 8))
+    if start == end:
+        return False
+    return (start <= h < end) if start < end else (h >= start or h < end)
+
+
+def _should_queue(cfg: dict, kind: str) -> bool:
+    if kind not in DEFERRABLE:
+        return False
+    dv = cfg.get("delivery") or {}
+    return in_quiet_hours(cfg) or int(dv.get("batch_minutes") or 0) > 0
+
+
+def _is_hard_bounce(exc: Exception) -> bool:
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return all(int(code) in HARD_BOUNCE_CODES or 500 <= int(code) < 600
+                   for code, _ in exc.recipients.values())
+    if isinstance(exc, smtplib.SMTPResponseException):
+        return int(exc.smtp_code) in HARD_BOUNCE_CODES
+    return False
+
+
 def send(cfg: dict, kind: str, to: str, subject: str, html: str,
-         bcc: list[str] | None = None) -> bool:
+         bcc: list[str] | None = None, queue: bool = True) -> bool:
+    dv = cfg.get("delivery") or {}
+    if kind != "test" and dv.get("skip_bounced", True) and db.bounce_get(to):
+        db.log_email(kind, to, subject, "skipped", "address bounced before; fix it on the Users page")
+        return False
+    if queue and _should_queue(cfg, kind):
+        db.outbox_add(kind, to, subject, html, ",".join(bcc or []))
+        db.log_email(kind, to, subject, "queued",
+                     "quiet hours" if in_quiet_hours(cfg) else "batching")
+        return True
     from . import push
     try:
         if push.route(cfg, kind, to, subject, html):
@@ -159,9 +202,47 @@ def send(cfg: dict, kind: str, to: str, subject: str, html: str,
         db.log_email(kind, to, subject, "sent")
         return True
     except Exception as e:  # noqa: BLE001
-        db.log_email(kind, to, subject, "error", str(e))
+        hard = _is_hard_bounce(e)
+        db.log_email(kind, to, subject, "bounced" if hard else "error", str(e))
         db.applog("error", f"SMTP send to {to} failed: {e}")
+        if hard:
+            db.bounce_add(to, str(e))
         return False
+
+
+def flush_outbox(cfg: dict, force: bool = False) -> int:
+    """Send queued emails once quiet hours are over and the batch window has passed.
+    Several queued updates for one person become a single email."""
+    import time as _t
+    if in_quiet_hours(cfg) and not force:
+        return 0
+    rows = db.outbox_all()
+    if not rows:
+        return 0
+    window = int((cfg.get("delivery") or {}).get("batch_minutes") or 0) * 60
+    by_to: dict[str, list] = {}
+    for r in rows:
+        by_to.setdefault(r["recipient"].lower(), []).append(r)
+    sent = 0
+    now = _t.time()
+    for items in by_to.values():
+        if not force and window and now - items[0]["ts"] < window:
+            continue
+        to = items[0]["recipient"]
+        bcc = [b for b in (items[0]["bcc"] or "").split(",") if b]
+        if len(items) == 1:
+            r = items[0]
+            ok = send(cfg, r["kind"], to, r["subject"], r["html"], bcc=bcc or None, queue=False)
+        else:
+            from . import push
+            entries = [{"subject": r["subject"], "text": push.to_text(r["html"], 280)} for r in items]
+            subject = f"{len(items)} updates from {cfg.get('server_name', 'Plex')}"
+            html = render("updates.html", server_name=cfg.get("server_name", "Plex"),
+                          theme=cfg.get("email_theme", {}), entries=entries, subject=subject)
+            ok = send(cfg, "batch", to, subject, html, bcc=bcc or None, queue=False)
+        db.outbox_delete(r["id"] for r in items)
+        sent += 1 if ok else 0
+    return sent
 
 
 def list_images() -> list[str]:

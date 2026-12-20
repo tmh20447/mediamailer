@@ -5,6 +5,7 @@ Point Overseerr at:  Settings -> Notifications -> Webhook
   JSON payload: use the default template (this app reads notification_type,
   subject, message, image, and the request/requestedBy fields).
 """
+import re
 from .. import db, emailmeta, mailer, posters, userdir
 
 
@@ -55,6 +56,11 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
     server_name = cfg.get("server_name", "Plex")
     media = payload.get("media") or {}
     mtype, tmdb = media.get("media_type") or "movie", media.get("tmdbId")
+    if (mtype == "tv" and username and cfg.get("follows", {}).get("auto_follow_requests", True)
+            and ntype in ("MEDIA_PENDING", "MEDIA_APPROVED", "MEDIA_AUTO_APPROVED", "MEDIA_AVAILABLE")):
+        show = re.sub(r"\s*\(\d{4}\)\s*$", "", str(media_title)).strip()
+        if show:
+            db.follow_add(str(username), show)
     info = posters.details(cfg, mtype, tmdb) if tmdb else {}
     poster = posters.cdn(cfg, poster or info.get("poster", ""), "poster")
     backdrop = posters.cdn(cfg, info.get("backdrop", ""), "backdrop")

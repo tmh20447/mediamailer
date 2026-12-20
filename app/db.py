@@ -90,6 +90,20 @@ CREATE TABLE IF NOT EXISTS reminder_optout (
     email TEXT PRIMARY KEY,
     ts REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS bounces (
+    email TEXT PRIMARY KEY,
+    ts REAL NOT NULL,
+    reason TEXT
+);
+CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    kind TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    html TEXT NOT NULL,
+    bcc TEXT
+);
 CREATE TABLE IF NOT EXISTS outage_state (
     service TEXT PRIMARY KEY,
     down_since REAL,
@@ -415,3 +429,49 @@ def reminder_opted_out(email: str) -> bool:
         return False
     return conn().execute("SELECT 1 FROM reminder_optout WHERE email=?",
                           (email.strip().lower(),)).fetchone() is not None
+
+
+# ---------- bounces ----------
+
+def bounce_add(email: str, reason: str = ""):
+    c = conn()
+    c.execute("INSERT OR REPLACE INTO bounces (email, ts, reason) VALUES (?,?,?)",
+              (email.strip().lower(), time.time(), (reason or "")[:500]))
+    c.commit()
+
+
+def bounce_get(email: str):
+    return conn().execute("SELECT * FROM bounces WHERE email=?",
+                          ((email or "").strip().lower(),)).fetchone()
+
+
+def bounce_clear(email: str):
+    c = conn()
+    c.execute("DELETE FROM bounces WHERE email=?", ((email or "").strip().lower(),))
+    c.commit()
+
+
+def bounces_all():
+    return conn().execute("SELECT * FROM bounces ORDER BY ts DESC").fetchall()
+
+
+# ---------- outbox (quiet hours / batching) ----------
+
+def outbox_add(kind: str, recipient: str, subject: str, html: str, bcc: str = ""):
+    c = conn()
+    c.execute("INSERT INTO outbox (ts, kind, recipient, subject, html, bcc) VALUES (?,?,?,?,?,?)",
+              (time.time(), kind, recipient, subject, html, bcc))
+    c.commit()
+
+
+def outbox_all():
+    return conn().execute("SELECT * FROM outbox ORDER BY id").fetchall()
+
+
+def outbox_delete(ids):
+    ids = list(ids)
+    if not ids:
+        return
+    c = conn()
+    c.executemany("DELETE FROM outbox WHERE id=?", [(i,) for i in ids])
+    c.commit()

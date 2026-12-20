@@ -42,6 +42,40 @@
       <p class="muted">Gmail: use an <a href="https://myaccount.google.com/apppasswords" target="_blank">app password</a>, host smtp.gmail.com, port 587, STARTTLS.</p>
     </div>
 
+    <div class="section-title">Delivery</div>
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label class="check"><input type="checkbox" class="tgl" name="quiet_enabled" {{ 'checked' if cfg.delivery.quiet_enabled }}> Quiet hours</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <label for="quiet_start" style="margin:0">From</label><input id="quiet_start" type="number" min="0" max="23" name="quiet_start" value="{{ cfg.delivery.quiet_start }}" style="max-width:80px">
+            <label for="quiet_end" style="margin:0">to</label><input id="quiet_end" type="number" min="0" max="23" name="quiet_end" value="{{ cfg.delivery.quiet_end }}" style="max-width:80px"><span class="muted small">:00</span>
+          </div>
+          <p class="muted small">Request updates and new-episode emails wait until quiet hours end. Uses the container's time zone.</p>
+        </div>
+        <div>
+          <label for="batch_minutes">Combine updates (minutes)</label>
+          <input id="batch_minutes" type="number" min="0" name="batch_minutes" value="{{ cfg.delivery.batch_minutes }}" style="max-width:120px">
+          <p class="muted small">0 sends right away. Otherwise, several updates for one person within this window go out as one email.</p>
+        </div>
+        <div>
+          <label class="check"><input type="checkbox" name="skip_bounced" {{ 'checked' if cfg.delivery.skip_bounced }}> Stop emailing addresses that bounce</label>
+          <label class="check"><input type="checkbox" name="auto_follow_requests" {{ 'checked' if cfg.follows.auto_follow_requests }}> Requesting a show follows it</label>
+        </div>
+      </div>
+      <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Read bounce reports from a mailbox (IMAP)</summary>
+        <p class="muted small">Some bounces arrive later as a "Delivery Status Notification" in the sending account's inbox. MediaMailer can read those every 30 minutes. Blank username/password use the SMTP ones.</p>
+        <label class="check"><input type="checkbox" name="imap_enabled" {{ 'checked' if cfg.bounces.imap_enabled }}> Check the mailbox for bounces</label>
+        <div class="grid">
+          <div><label for="imap_host">IMAP host</label><input id="imap_host" type="text" name="imap_host" value="{{ cfg.bounces.imap_host }}" placeholder="imap.gmail.com"></div>
+          <div><label for="imap_port">Port</label><input id="imap_port" type="number" name="imap_port" value="{{ cfg.bounces.imap_port }}"></div>
+          <div><label for="imap_user">Username</label><input id="imap_user" type="text" name="imap_user" value="{{ cfg.bounces.imap_user }}"></div>
+          <div><label for="imap_password">Password {{ '(saved)' if cfg.bounces.imap_password }}</label><input id="imap_password" type="password" name="imap_password" placeholder="{{ 'leave blank to keep' if cfg.bounces.imap_password }}"></div>
+          <div><label for="imap_folder">Folder</label><input id="imap_folder" type="text" name="imap_folder" value="{{ cfg.bounces.imap_folder }}"></div>
+        </div>
+      </details>
+    </div>
+
     <div class="section-title">Push notifications</div>
     <div class="card">
       <label class="check"><input type="checkbox" class="tgl" name="push_enabled" {{ 'checked' if cfg.push.enabled }}> Send push notifications too (via Apprise)</label>

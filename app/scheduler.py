@@ -101,6 +101,16 @@ def reschedule():
         scheduler.add_job(lambda: unraid_mon.run(_cfg()), IntervalTrigger(minutes=5),
                           id="unraid_mon", name="Unraid parity/disk monitor")
 
+    dv = cfg.get("delivery") or {}
+    if dv.get("quiet_enabled") or int(dv.get("batch_minutes") or 0) > 0 or db.outbox_all():
+        from . import mailer
+        scheduler.add_job(lambda: mailer.flush_outbox(_cfg()), IntervalTrigger(minutes=5),
+                          id="outbox", name="Send held emails")
+    if (cfg.get("bounces") or {}).get("imap_enabled"):
+        from .jobs import bounces
+        scheduler.add_job(lambda: bounces.run(_cfg()), IntervalTrigger(minutes=30),
+                          id="bounce_check", name="Bounce mailbox check")
+
     db.applog("info", f"Scheduler updated: {[j.id for j in scheduler.get_jobs()]}")
 
 

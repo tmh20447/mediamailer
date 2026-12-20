@@ -2,7 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.2.0] - 2026-12-20
+## [1.3.0] - 2026-12-20
+
+### Added
+- Bounce handling. A permanent SMTP rejection (550/551/553/554) marks the address as bounced, and MediaMailer stops emailing it until you fix or retry it on the Users page. Optionally reads bounce reports (DSNs) from the sending mailbox over IMAP every 30 minutes.
+- Quiet hours. Request updates and new-episode emails wait until the window ends.
+- Combine updates. Several updates for one person within N minutes go out as a single "N updates" email.
+- Requesting a show in Seerr now follows it automatically, so new-episode emails just work (can be turned off).
+- Personal digests (per digest). Each user's digest puts what they watch most first and adds "New from shows you watch", based on Tautulli history.
+- Overview shows bounced addresses and held emails, with a "Send now" button for held mail.
+
+ - 2026-12-20
 
 ### Added
 - Setup wizard: five steps (mail server, Plex, Tautulli, Seerr, send a sample) with a Test button on each. New installs land on it after creating the admin account; it's also under Settings → Setup guide.

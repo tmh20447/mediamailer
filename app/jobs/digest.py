@@ -405,6 +405,53 @@ def _archive(cfg: dict, d: dict, subject: str, web_html: str):
         db.applog("warn", f"Newsletter archive save failed: {e}")
 
 
+def watch_profiles(cfg: dict, days: int = 120) -> dict:
+    """username -> {"kinds": {"Movies": n, "TV Shows": n, ...}, "shows": {title...}}
+    from Tautulli history. Empty if Tautulli isn't reachable."""
+    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    if not t.configured:
+        return {}
+    after = time.strftime("%Y-%m-%d", time.localtime(time.time() - days * 86400))
+    try:
+        rows = t.history(length=5000, after=after)
+    except Exception as e:  # noqa: BLE001
+        db.applog("warn", f"Personal digest: history unavailable ({e})")
+        return {}
+    prof: dict[str, dict] = {}
+    for r in rows:
+        user = r.get("user") or ""
+        if not user:
+            continue
+        p = prof.setdefault(user.lower(), {"kinds": {}, "shows": set()})
+        label = TYPE_LABELS.get(r.get("media_type"), "Other")
+        p["kinds"][label] = p["kinds"].get(label, 0) + 1
+        if r.get("media_type") == "episode" and r.get("grandparent_title"):
+            p["shows"].add(r["grandparent_title"].lower())
+    return prof
+
+
+def personalize_sections(sections: list[dict], profile: dict | None) -> list[dict]:
+    """Per-user copy: kinds they watch most come first, plus a "For you"
+    group of new episodes from shows they already watch."""
+    if not profile:
+        return sections
+    kinds = profile.get("kinds") or {}
+    shows = profile.get("shows") or set()
+    out = []
+    for s in sections:
+        if s.get("type") != "recently_added":
+            out.append(s)
+            continue
+        groups = sorted(s.get("groups") or [], key=lambda g: -kinds.get(g.get("title"), 0))
+        picks = [e for g in groups if g.get("title") == "TV Shows"
+                 for e in g.get("entries", []) if (e.get("title") or "").lower() in shows]
+        if picks:
+            groups = [{"title": "New from shows you watch", "entries": picks,
+                       "total": len(picks), "more": 0}] + groups
+        out.append(dict(s, groups=groups))
+    return out
+
+
 def run_one(cfg: dict, d: dict, force: bool = False,
             test_to_admins: bool = False) -> dict:
     if not d.get("enabled") and not force:
@@ -425,9 +472,11 @@ def run_one(cfg: dict, d: dict, force: bool = False,
     if not recips:
         return {"ok": False, "message": "No recipients found — add user emails on the Users page or set a custom list."}
 
+    profiles = watch_profiles(cfg) if d.get("personalize") and not test_to_admins else {}
     sent = 0
     for email, uname in recips:
-        html = render_html(cfg, d, sections, prefs_url=auth.prefs_url(cfg, uname))
+        mine = personalize_sections(sections, profiles.get((uname or "").lower())) if profiles else sections
+        html = render_html(cfg, d, mine, prefs_url=auth.prefs_url(cfg, uname))
         if mailer.send(cfg, "digest", email, subject, html):
             sent += 1
     ok = sent > 0
