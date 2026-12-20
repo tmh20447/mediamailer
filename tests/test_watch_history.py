@@ -58,24 +58,28 @@ def test_playback_reporting_rows_and_stats():
             [day, "alice", "ep1", "Episode", "Zebrafinch - s01e02 - The Nest", "Transcode (v:h264 a:aac)", "Jellyfin Web", "Chrome", "1500"],
             [day, "alice", "mov1", "Movie", "Big Test", "DirectPlay", "Infuse", "Apple TV", "5400"],
             [day, "bob", "mov1", "Movie", "Big Test", "DirectStream", "Infuse", "iPad", "600"],
+            [day, "bob", "ep2", "Episode", "Zebrafinch - s01e03 - Zebrafinch - S01E03 - Recap", "DirectPlay", "Infuse", "iPad", "60"],
         ],
         "message": ""}))
     p = wh.PlaybackReporting(Jellyfin(JF, "k"))
     assert p.ping()
     rows = p.history(length=10)
-    assert len(rows) == 3
-    ep = [r for r in rows if r["media_type"] == "episode"][0]
+    assert len(rows) == 4
+    ep = [r for r in rows if r["rating_key"] == "ep1"][0]
+    odd = [r for r in rows if r["rating_key"] == "ep2"][0]
+    assert odd["grandparent_title"] == "Zebrafinch" and odd["media_index"] == 3
+    assert odd["title"] == "Zebrafinch - S01E03 - Recap"
     assert ep["grandparent_title"] == "Zebrafinch" and ep["title"] == "The Nest"
     assert ep["parent_media_index"] == 1 and ep["media_index"] == 2
     assert ep["transcode_decision"] == "transcode" and ep["duration"] == 1500
     # Wrapped asks by server user id; that maps to the username
     assert len(p.history(user_id="aaaa1111")) == 2
-    assert len(p._cmd("get_history", user_id="bbbb-2222")["data"]) == 1
+    assert len(p._cmd("get_history", user_id="bbbb-2222")["data"]) == 2
     stats = {s["stat_id"]: s["rows"] for s in p.home_stats(30, 5)}
     assert stats["top_movies"][0] == {"title": "Big Test", "total_plays": 2}
     assert stats["top_tv"][0]["title"] == "Zebrafinch"
     table = {u["username"]: u for u in p.users_table()}
-    assert table["alice"]["plays"] == 2 and table["bob"]["plays"] == 1
+    assert table["alice"]["plays"] == 2 and table["bob"]["plays"] == 2
 
 
 @respx.mock

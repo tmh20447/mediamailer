@@ -11,7 +11,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - **Silo**: Silo's built-in playback history, with an `sa_` key that has the `admin:monitor:read` scope.
 - **Silo** as a media server. Recently added, now playing and libraries come through Silo's Jellyfin-compatible listener; users, their email addresses and history come from Silo's own API.
 - "Test watch history" button, and a health check for Jellystat/Silo history when Monitor Tautulli is on.
-- Unit tests for the history providers (`tests/test_watch_history.py`).
+- Unit tests for the history providers (`tests/test_watch_history.py`), and a run against real Jellyfin 12.4, Emby, Jellystat 1.1.12 and Silo test servers.
 
 ### Changed
 - Jellyfin/Emby users now get a last-seen time from the server, so inactivity emails work there too.

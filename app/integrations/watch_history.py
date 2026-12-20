@@ -276,7 +276,9 @@ class PlaybackReporting(HistoryProvider):
         except Exception:  # noqa: BLE001
             return False
 
-    _EP = re.compile(r"^(?P<show>.*) - s(?P<s>\d+)e(?P<e>\d+) - (?P<title>.*)$", re.I)
+    # The plugin writes "Show - s01e02 - Title" (lower-case s/e). Match the first
+    # marker so an episode title that itself contains " - S01E02 - " stays whole.
+    _EP = re.compile(r"^(?P<show>.*?) - s(?P<s>\d+)e(?P<e>\d+) - (?P<title>.*)$")
 
     def _fetch(self, since: float) -> list[dict]:
         sql = ("SELECT DateCreated, UserId, ItemId, ItemType, ItemName, PlaybackMethod, "
