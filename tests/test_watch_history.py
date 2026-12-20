@@ -150,3 +150,24 @@ def test_seerr_media_key():
     assert stats.media_key({"ratingKey": 123}) == "123"
     assert stats.media_key({"jellyfinMediaId": "ABCD-ef01"}) == "abcdef01"
     assert stats.play_keys({"rating_key": "ep9", "grandparent_rating_key": "series9"}) == ["ep9", "series9"]
+
+
+def test_library_media_info_matches_by_title_when_ids_differ():
+    class FakeServer:
+        configured = True
+        def library_items(self, lib_id, limit=5000):
+            return [{"rating_key": "compat-id-1", "title": "Big Test", "media_type": "movie",
+                     "play_count": 0, "last_played": 0},
+                    {"rating_key": "compat-id-2", "title": "Zebrafinch", "media_type": "show",
+                     "play_count": 0, "last_played": 0},
+                    {"rating_key": "compat-id-3", "title": "Unwatched", "media_type": "movie",
+                     "play_count": 0, "last_played": 0}]
+    p = wh.HistoryProvider(FakeServer())
+    p._cache = (time.time(), [
+        wh._row(user="carol", rating_key="local-1", title="Big Test", media_type="movie",
+                stopped=NOW, duration=60),
+        wh._row(user="carol", rating_key="local-2", title="Pilot", media_type="episode",
+                show="Zebrafinch", season=1, episode=1, stopped=NOW, duration=60)])
+    rows = {r["title"]: r for r in p.library_media_info("lib")}
+    assert rows["Big Test"]["play_count"] == 1 and rows["Zebrafinch"]["play_count"] == 1
+    assert rows["Unwatched"]["play_count"] == 0

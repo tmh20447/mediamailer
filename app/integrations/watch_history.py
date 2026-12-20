@@ -212,14 +212,20 @@ class HistoryProvider:
         items = self.server.library_items(section_id, limit=length)
         stats: dict[str, dict] = {}
         for r in self.plays():
-            for key in (r["rating_key"], r.get("grandparent_rating_key") or ""):
-                if not key:
+            # By id, and by title as a fallback: Silo's history uses its own
+            # item ids, not the ones its Jellyfin-compatible API hands out.
+            show = r.get("grandparent_title") if r["media_type"] == "episode" else ""
+            keys = (r["rating_key"], r.get("grandparent_rating_key") or "",
+                    "t:" + (show or r["title"]).strip().lower())
+            for key in keys:
+                if not key or key == "t:":
                     continue
                 s = stats.setdefault(key, {"play_count": 0, "last_played": 0})
                 s["play_count"] += 1
                 s["last_played"] = max(s["last_played"], r["stopped"])
         for it in items:
-            s = stats.get(_norm_id(it["rating_key"]))
+            s = (stats.get(_norm_id(it["rating_key"]))
+                 or stats.get("t:" + str(it.get("title") or "").strip().lower()))
             if s:
                 it.update(play_count=s["play_count"], last_played=int(s["last_played"]))
         return items
