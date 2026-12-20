@@ -38,9 +38,11 @@ Every email type can be switched on or off, previewed and scheduled from the UI.
 
 ## Integrations
 
-Plex · Jellyfin · Emby · Tautulli · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Cloudinary (optional image hosting) · Unraid
+Plex · Jellyfin · Emby · Tautulli · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
 
 Only SMTP and a media server are required. On Plex, Tautulli is strongly recommended because watch history comes from it. On Jellyfin or Emby, digests, new-episode alerts and the Server page work directly; stats, recaps and inactivity need Tautulli.
+
+**Wizarr:** in Wizarr → Settings → Notifications, add an Apprise agent with the URL `json://<mediamailer-host>:8484/webhook/wizarr` (add `?-secret=<secret>` if you set one in MediaMailer) and tick "User joined". New users get the welcome email once they appear in Plex/Tautulli, usually within minutes.
 
 ## Install
 
