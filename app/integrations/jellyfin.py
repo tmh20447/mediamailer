@@ -86,6 +86,39 @@ class Jellyfin:
     def libraries(self) -> list[dict]:
         return self._get("/Library/VirtualFolders") or []
 
+    # ---- Server page panels (Tautulli shape)
+    def library_counts(self) -> list[dict]:
+        """Like Tautulli get_libraries: section_name/type, count, parent_count, child_count."""
+        kinds = {"movies": ("movie", "Movie", None, None), "tvshows": ("show", "Series", "Season", "Episode"),
+                 "music": ("artist", "MusicArtist", "MusicAlbum", "Audio")}
+
+        def total(lib_id, item_type):
+            if not item_type:
+                return 0
+            d = self._get("/Items", ParentId=lib_id, Recursive="true", IncludeItemTypes=item_type, Limit=0)
+            return int(d.get("TotalRecordCount") or 0)
+
+        out = []
+        for lib in self.libraries():
+            k = kinds.get((lib.get("CollectionType") or "").lower())
+            if not k or not lib.get("ItemId"):
+                continue
+            stype, top, mid, leaf = k
+            out.append({"section_name": lib.get("Name"), "section_type": stype,
+                        "count": total(lib["ItemId"], top), "parent_count": total(lib["ItemId"], mid),
+                        "child_count": total(lib["ItemId"], leaf)})
+        return out
+
+    def users_table(self) -> list[dict]:
+        """Like Tautulli get_users_table (no play counts: Jellyfin doesn't keep them per user)."""
+        rows = []
+        for u in self._get("/Users") or []:
+            last = _epoch(u.get("LastActivityDate") or "")
+            rows.append({"friendly_name": u.get("Name"), "username": u.get("Name"),
+                         "last_seen": int(last) if last else 0, "plays": 0, "duration": 0,
+                         "last_played": "", "platform": "", "player": ""})
+        return rows
+
     def recently_added(self, count: int = 50) -> list[dict]:
         rows = []
         for lib in self.libraries():

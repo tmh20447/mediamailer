@@ -54,6 +54,9 @@ class Tautulli:
     def libraries(self):
         return self._cmd("get_libraries") or []
 
+    def library_counts(self):
+        return self.libraries()
+
     def history(self, length: int = 1000, start: int = 0, **params):
         """Watch history rows.
 

@@ -112,11 +112,11 @@ def p_activity(cfg):
 
 
 def p_libraries(cfg):
-    t = _taut(cfg)
+    t = media.source(cfg)
     if not t.configured:
         return {"configured": False}
     libs = []
-    for lib in t.libraries():
+    for lib in t.library_counts():
         st = lib.get("section_type")
         libs.append({"name": lib.get("section_name"), "type": st,
                      "count": int(lib.get("count") or 0),
@@ -270,7 +270,7 @@ def p_storage(cfg):
 
 
 def p_users(cfg):
-    t = _taut(cfg)
+    t = media.source(cfg)
     if not t.configured:
         return {"configured": False}
     rows = []

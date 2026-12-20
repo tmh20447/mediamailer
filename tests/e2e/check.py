@@ -402,8 +402,10 @@ def test_plex(c: httpx.Client):
     try:
         with smtplib.SMTP("mm-e2e-greenmail", 3025, timeout=20) as s:
             s.sendmail("MAILER-DAEMON@e2e.test", ["postmaster@e2e.test"], dsn)
-        r = api.post("/api/v1/run/bounces").json()
-        check("[plex] bounce report read over IMAPS", (r.get("result") or {}).get("marked", 0) >= 1, json.dumps(r)[:120])
+        r = wait_for(lambda: (lambda x: x if (x.get("result") or {}).get("marked", 0) >= 1 else None)(
+            api.post("/api/v1/run/bounces").json()), secs=20, step=2)
+        why = "" if r else py_with_config(D, "from app import db\nprint([l for l in db.recent_logs(30) if 'ounce' in str(l)][:2])").strip()
+        check("[plex] bounce report read over IMAPS", bool(r), json.dumps(r)[:120] if r else why[:300])
     except Exception as e:  # noqa: BLE001
         check("[plex] bounce report over IMAPS", False, str(e))
 
@@ -430,10 +432,15 @@ def test_jellyfin(c: httpx.Client):
     check("[jellyfin] connection test", d.get("ok") is True, d.get("message", ""))
     recent = c.get("/api/server/recent").json()
     titles = [i["title"] for i in recent.get("items", [])]
-    check("[jellyfin] recently added", any("Big Test" in t for t in titles) and any("Test Show" in t for t in titles), ", ".join(titles))
+    check("[jellyfin] recently added", any("Big Test" in t for t in titles) and any("Zebrafinch Mailtest" in t for t in titles), ", ".join(titles))
     thumb = next((i.get("thumb") for i in recent.get("items", []) if i.get("thumb")), "")
     check("[jellyfin] poster proxy", bool(thumb) and c.get("/server/img", params={"thumb": thumb}).status_code == 200)
     users = c.get("/users").text
+    libs = c.get("/api/server/libraries").json()
+    check("[jellyfin] library counts", libs.get("configured") is True and
+          any(l["name"] == "Movies" and l["count"] >= 1 for l in libs.get("libs", [])), json.dumps(libs)[:150])
+    ul = c.get("/api/server/users").json()
+    check("[jellyfin] users panel", ul.get("configured") is True and any(u["user"] == "e2e" for u in ul.get("users", [])))
     check("[jellyfin] Jellyfin users listed", "e2e" in users)
     act = c.get("/api/server/activity").json()
     check("[jellyfin] now playing panel", act.get("configured") is True and "sessions" in act)
@@ -445,10 +452,10 @@ def test_jellyfin(c: httpx.Client):
     got = wait_for(lambda: mails_to("jf-digest@e2e.test"), 30)
     check("[jellyfin] digest from Jellyfin", bool(got) and "Big Test" in mail_text(got[-1]["ID"]), json.dumps(r)[:150])
     c.post("/users/save", data={"username": "e2e", "email": "jf-follower@e2e.test", "notify_via": "email"})
-    py_with_config(f"{E2E}/jf", "from app import db; db.follow_add('e2e', 'Test Show')")
+    py_with_config(f"{E2E}/jf", "from app import db; db.follow_add('e2e', 'Zebrafinch Mailtest')")
     api.post("/api/v1/run/follows")
     got = wait_for(lambda: mails_to("jf-follower@e2e.test"), 30)
-    check("[jellyfin] new-episode email for a followed show", bool(got) and "Test Show" in got[-1]["Subject"],
+    check("[jellyfin] new-episode email for a followed show", bool(got) and "Zebrafinch Mailtest" in got[-1]["Subject"],
           got[-1]["Subject"] if got else "none")
 
 

@@ -9,7 +9,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 W=/tmp/mm-e2e
 NET=mm-e2e
 "$HERE/down.sh" >/dev/null 2>&1 || true
-mkdir -p $W/plex $W/jf $W/mosquitto $W/media/movies "$W/media/tv/Test Show/Season 01"
+mkdir -p $W/plex $W/jf $W/mosquitto $W/media/movies "$W/media/tv/Zebrafinch Mailtest/Season 01"
 printf 'listener 1883\nallow_anonymous true\n' > $W/mosquitto/mosquitto.conf
 docker network create $NET >/dev/null
 docker pull -q "$IMAGE" >/dev/null
@@ -27,7 +27,7 @@ docker run -d --name mm-e2e-jellyfin --network $NET -v $W/media:/media jellyfin/
 echo "== test media for Jellyfin"
 FF=/usr/lib/jellyfin-ffmpeg/ffmpeg
 docker exec mm-e2e-jellyfin $FF -loglevel error -f lavfi -i color=c=navy:s=640x360:d=8 -f lavfi -i anullsrc=r=48000:cl=stereo -c:v libx264 -c:a aac -t 8 "/media/movies/Big Test (2020).mkv"
-docker exec mm-e2e-jellyfin $FF -loglevel error -f lavfi -i color=c=green:s=640x360:d=8 -f lavfi -i anullsrc=r=48000:cl=stereo -c:v libx264 -c:a aac -t 8 "/media/tv/Test Show/Season 01/Test Show - S01E01 - Pilot.mkv"
+docker exec mm-e2e-jellyfin $FF -loglevel error -f lavfi -i color=c=green:s=640x360:d=8 -f lavfi -i anullsrc=r=48000:cl=stereo -c:v libx264 -c:a aac -t 8 "/media/tv/Zebrafinch Mailtest/Season 01/Zebrafinch Mailtest - S01E01 - Pilot.mkv"
 
 RUN="docker run --rm --network $NET -v $W:/e2e -v $HERE:/harness:ro -w /opt/mediamailer"
 LIVE_MOUNT=""
