@@ -40,6 +40,11 @@ def run(cfg: dict) -> dict:
         t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
         if t.configured:
             checks["Tautulli"] = t.ping()
+    from .. import media
+    if media.server_type(cfg) in ("jellyfin", "emby"):
+        jf = media.jellyfin(cfg)
+        if jf.configured:
+            checks[jf.label] = jf.ping()
     if ac["check_overseerr"]:
         o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
         if o.configured:

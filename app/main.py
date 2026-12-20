@@ -99,7 +99,9 @@ def dashboard(request: Request):
     week_ago = datetime.now().timestamp() - 7 * 86400
     failed = [e for e in db.recent_emails(300) if e["status"] in ("error", "bounced") and e["ts"] >= week_ago]
     conns = [(name, bool(ok)) for name, ok in [
-        ("SMTP", smtp_ok), ("Plex", cfg["plex"].get("token")),
+        ("SMTP", smtp_ok),
+        (cfg["media_server"]["type"].capitalize() if cfg["media_server"]["type"] != "plex" else "Plex",
+         cfg["plex"].get("token") if cfg["media_server"]["type"] == "plex" else cfg["media_server"].get("api_key")),
         ("Tautulli", cfg["tautulli"].get("api_key")), ("Seerr", cfg["overseerr"].get("api_key")),
         ("Sonarr", cfg["arr"].get("sonarr_api_key")), ("Radarr", cfg["arr"].get("radarr_api_key")),
     ]]
@@ -682,6 +684,11 @@ async def save_settings(request: Request):
     cfg["tautulli"].update(url=f("tautulli_url"))
     if f("tautulli_api_key"):
         cfg["tautulli"]["api_key"] = f("tautulli_api_key")
+    mtype = f("media_server_type") or "plex"
+    cfg["media_server"].update(type=mtype if mtype in ("plex", "jellyfin", "emby") else "plex",
+                               url=f("media_server_url").rstrip("/"))
+    if f("media_server_api_key"):
+        cfg["media_server"]["api_key"] = f("media_server_api_key")
     cfg["overseerr"].update(url=f("overseerr_url"), public_url=f("overseerr_public_url").rstrip("/"))
     if f("overseerr_api_key"):
         cfg["overseerr"]["api_key"] = f("overseerr_api_key")
@@ -1086,6 +1093,18 @@ async def api_test(service: str, request: Request):
                 name = plex_server_name(url, token)
                 return JSONResponse({"ok": True, "message": f"Connected to Plex{' — ' + name if name else ''}."})
             return JSONResponse({"ok": False, "message": "Plex did not respond — check URL/token."})
+
+        if service in ("jellyfin", "emby"):
+            from .integrations.jellyfin import Jellyfin
+            ms = cfg["media_server"]
+            jf = Jellyfin(val("url", ms["url"]), val("api_key", ms["api_key"]), flavor=service)
+            if not jf.configured:
+                return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
+            if jf.ping():
+                n = len(jf.users())
+                name = jf.server_name()
+                return JSONResponse({"ok": True, "message": f"Connected to {jf.label}{' — ' + name if name else ''}: {n} users."})
+            return JSONResponse({"ok": False, "message": f"{jf.label} did not respond. Check the URL and API key."})
 
         if service == "tautulli":
             t = Tautulli(val("url", cfg["tautulli"]["url"]), val("api_key", cfg["tautulli"]["api_key"]))

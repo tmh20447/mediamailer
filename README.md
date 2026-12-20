@@ -2,7 +2,7 @@
 
 # MediaMailer
 
-Email newsletters and notifications for your Plex server and the apps around it, sent through your own SMTP account and managed from a web UI.
+Email newsletters and notifications for your Plex, Jellyfin or Emby server and the apps around it, sent through your own SMTP account and managed from a web UI.
 
 > MediaMailer is an independent project and is not affiliated with or endorsed by Plex Inc.
 
@@ -23,9 +23,9 @@ Every email type can be switched on or off, previewed and scheduled from the UI.
 
 ## Integrations
 
-Plex · Tautulli · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Cloudinary (optional image hosting) · Unraid
+Plex · Jellyfin · Emby · Tautulli · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Cloudinary (optional image hosting) · Unraid
 
-Only Plex and SMTP are required. Tautulli is strongly recommended because watch history comes from it.
+Only SMTP and a media server are required. On Plex, Tautulli is strongly recommended because watch history comes from it. On Jellyfin or Emby, digests, new-episode alerts and the Server page work directly; stats, recaps and inactivity need Tautulli.
 
 ## Install
 

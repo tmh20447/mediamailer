@@ -89,6 +89,24 @@
       </div>
     </div>
 
+    <div class="section-title">Media server</div>
+    <div class="card">
+      <div class="grid">
+        <div><label for="media_server_type">Your media server</label>
+          <select id="media_server_type" name="media_server_type" onchange="document.getElementById('jf-fields').hidden = this.value === 'plex'">
+            {% for v, l in [('plex','Plex (with Tautulli)'),('jellyfin','Jellyfin'),('emby','Emby')] %}<option value="{{ v }}" {{ 'selected' if cfg.media_server.type == v }}>{{ l }}</option>{% endfor %}
+          </select></div>
+      </div>
+      <div id="jf-fields" {{ 'hidden' if cfg.media_server.type == 'plex' }} style="margin-top:12px">
+        <div class="grid">
+          <div><label for="media_server_url">Server URL</label><input id="media_server_url" type="text" name="media_server_url" value="{{ cfg.media_server.url }}" placeholder="http://192.168.1.10:8096"></div>
+          <div><label for="media_server_api_key">API key {{ '(saved)' if cfg.media_server.api_key }}</label><input id="media_server_api_key" type="password" name="media_server_api_key" placeholder="{{ 'leave blank to keep' if cfg.media_server.api_key else 'Dashboard → API Keys' }}"></div>
+        </div>
+        <div class="actions"><button type="button" class="btn secondary small" onclick="testConn(document.getElementById('media_server_type').value, {url:'media_server_url', api_key:'media_server_api_key'}, this)">Test</button></div>
+        <p class="muted small">Recently added, new-episode alerts, users and now playing come straight from Jellyfin/Emby. Watch stats, recaps, inactivity warnings and personal digests need watch history, which only Tautulli (Plex) provides today. Users' emails come from Jellyseerr or the Users page.</p>
+      </div>
+    </div>
+
     <div class="section-title">Connections</div>
     <div class="card">
       <div class="conn-grid">

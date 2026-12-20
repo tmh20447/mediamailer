@@ -6,7 +6,7 @@ import time
 
 import httpx
 
-from .. import auth, db, mailer, userdir
+from .. import auth, db, mailer, media, userdir
 from ..integrations.cloudinary import Cloudinary
 from ..integrations.shelfarr import Shelfarr
 from . import books
@@ -37,7 +37,7 @@ def poster_resolver(cfg: dict, t: Tautulli):
         if cached:
             return cached
         try:
-            r = httpx.get(t.image_url(thumb), timeout=25)
+            r = httpx.get(t.image_url(thumb), headers=getattr(t, "_headers", dict)(), timeout=25)
             r.raise_for_status()
             url = cl.upload(r.content, f"mediamailer/{key}")
             if url:
@@ -320,11 +320,12 @@ def _library_book_groups(cfg: dict, d: dict, limit: int = 10) -> list[dict]:
 
 
 def build_sections(cfg: dict, d: dict) -> list[dict]:
+    src = media.source(cfg)
+    if not src.configured:
+        raise RuntimeError("No media source configured: set up Tautulli (Plex) or Jellyfin/Emby in Settings")
     t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
-    if not t.configured:
-        raise RuntimeError("Tautulli is not configured — set it up in Settings → Connections")
 
-    poster = poster_resolver(cfg, t)
+    poster = poster_resolver(cfg, src)
     sections = []
     for s in d.get("sections", []):
         stype = s.get("type")
@@ -334,11 +335,11 @@ def build_sections(cfg: dict, d: dict) -> list[dict]:
                 limit = max(0, int(s.get("limit", 10)))
             except (TypeError, ValueError):
                 limit = 10
-            groups = _recently_added_groups(t, d, s.get("media", "all"), limit=limit,
+            groups = _recently_added_groups(src, d, s.get("media", "all"), limit=limit,
                                             poster=poster)
             sections.append({"type": "recently_added", "title": title or "Recently Added",
                              "groups": groups})
-        elif stype == "server_stats":
+        elif stype == "server_stats" and t.configured:
             wanted = s.get("stats") or ["top_movies", "top_tv", "top_users"]
             blocks = _stats_blocks(cfg, t, d, wanted)
             if blocks:
@@ -355,7 +356,7 @@ def build_sections(cfg: dict, d: dict) -> list[dict]:
                 sections.append({"type": "recently_added",
                                  "title": title or "New Books",
                                  "groups": groups})
-        elif stype == "library_totals":
+        elif stype == "library_totals" and t.configured:
             rows = _library_totals(t)
             if rows:
                 sections.append({"type": "library_totals", "title": title or "Library Totals",

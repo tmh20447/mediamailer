@@ -49,9 +49,10 @@ def run(cfg: dict) -> dict:
     follows = db.follows_all()
     if not follows:
         return {"skipped": "no follows"}
-    t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    from .. import media
+    t = media.source(cfg)
     if not t.configured:
-        return {"error": "Tautulli not configured"}
+        return {"error": "No media source configured"}
     try:
         recent = t.recently_added(count=60)
     except Exception as e:  # noqa: BLE001

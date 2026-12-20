@@ -38,6 +38,7 @@ SECRET_FIELDS = [
     ("requests", "forward_url"),
     ("push", "admin_urls"),
     ("bounces", "imap_password"),
+    ("media_server", "api_key"),
 ]
 
 _lock = threading.Lock()
@@ -205,6 +206,11 @@ DEFAULTS = {
         "subject": "We miss you on {server_name}!",
         "message": "It looks like you haven't watched anything in a while. If you'd like to keep your access, just fire up Plex and watch something!",
         "exempt_users": [],       # usernames to skip
+    },
+    "media_server": {
+        "type": "plex",           # plex | jellyfin | emby
+        "url": "",                # Jellyfin/Emby URL, e.g. http://192.168.1.10:8096
+        "api_key": "",
     },
     "delivery": {
         "quiet_enabled": False,

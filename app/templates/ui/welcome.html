@@ -53,7 +53,7 @@
 
 <section class="card step" data-step="1" data-section="plex" data-test="plex" hidden>
   <h2>Plex</h2>
-  <p class="lead">Used for your server's name, library scans and availability checks. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/" target="_blank" rel="noopener">How to find your Plex token</a>.</p>
+  <p class="lead">Used for your server's name, library scans and availability checks. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/" target="_blank" rel="noopener">How to find your Plex token</a>. Running Jellyfin or Emby instead? Skip this and the Tautulli step, and pick your server in <a href="/settings">Settings → Media server</a>.</p>
   <div class="row2">
     <div><label for="w-purl">Plex URL</label><input id="w-purl" data-k="url" type="text" value="{{ cfg.plex.url if cfg.plex.url != 'http://' }}" placeholder="http://192.168.1.10:32400"></div>
     <div><label for="w-ptok">Token {% if cfg.plex.token %}(saved){% endif %}</label><input id="w-ptok" data-k="token" type="password" placeholder="{{ 'leave blank to keep' if cfg.plex.token }}"></div>

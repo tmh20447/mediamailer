@@ -37,6 +37,21 @@ def get_users(cfg: dict) -> list[dict]:
         except Exception:
             pass
 
+    from . import media
+    if media.server_type(cfg) in ("jellyfin", "emby"):
+        jf = media.jellyfin(cfg)
+        if jf.configured:
+            try:
+                for ju in jf.users():
+                    if not ju.get("username"):
+                        continue
+                    rec = rec_for(ju["username"])
+                    rec["friendly_name"] = rec.get("friendly_name") or ju["username"]
+                    rec["is_active"] = ju.get("is_active", True)
+                    rec["sources"].append(jf.flavor)
+            except Exception:
+                pass
+
     if o.configured:
         try:
             omap = o.user_email_map()

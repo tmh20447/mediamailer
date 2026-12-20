@@ -30,7 +30,7 @@
   <div class="card"><h2>Downloads</h2><div id="p-downloads" class="loading">Loading…</div></div>
 </div>
 
-<div class="card"><h2>Recently added to Plex</h2><div id="p-recent" class="loading">Loading…</div></div>
+<div class="card"><h2>Recently added</h2><div id="p-recent" class="loading">Loading…</div></div>
 
 <div class="two-col">
   <div class="card"><h2>Libraries</h2><div id="p-libraries" class="loading">Loading…</div></div>
@@ -47,7 +47,7 @@ const ago = ts => { if (!ts) return 'never'; const d = (Date.now()/1000 - ts); i
 const fmtDay = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}) +
   (iso.length > 10 ? ' · ' + d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}) : ''); };
 const fail = (el, m) => el.innerHTML = `<p class="muted">Couldn't load: ${esc(m)}</p>`;
-const notSet = (el, what) => el.innerHTML = `<p class="muted">${what} isn't connected — add it in <a href="/settings">Settings</a>.</p>`;
+const notSet = (el, what) => el.innerHTML = `<p class="muted">${what} isn't connected. Add it in <a href="/settings">Settings</a>.</p>`;
 
 async function panel(name) {
   const el = document.getElementById('p-' + name);
@@ -61,7 +61,7 @@ async function panel(name) {
 
 const R = {
   activity(el, d) {
-    if (!d.configured) return notSet(el, 'Tautulli');
+    if (!d.configured) return notSet(el, 'Your media server');
     document.getElementById('k-streams').textContent = d.count;
     document.getElementById('k-bw').textContent = d.mbps + ' Mbps';
     document.getElementById('h-activity').textContent = d.count ? `${d.direct} direct play · ${d.direct_stream} direct stream · ${d.transcodes} transcode · WAN ${d.wan_mbps} Mbps` : '';
@@ -124,7 +124,7 @@ const R = {
     `).join('');
   },
   recent(el, d) {
-    if (!d.configured) return notSet(el, 'Tautulli');
+    if (!d.configured) return notSet(el, 'Your media server');
     el.innerHTML = '<div class="posters">' + d.items.map(i => `<div class="poster" title="${esc(i.title)}">
       ${i.thumb ? `<img loading="lazy" src="${img(i.thumb)}" alt="">` : '<div class="noimg"></div>'}
       <div class="ptitle">${esc(i.title)}</div><div class="muted small">${esc(i.library)} · ${ago(i.added)}</div></div>`).join('') + '</div>';

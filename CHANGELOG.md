@@ -2,7 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.3.0] - 2026-12-20
+## [1.4.0] - 2026-12-20
+
+### Added
+- Jellyfin and Emby support (Settings → Media server). Recently added (digests), new-episode alerts for followed shows, the user list, now playing, poster proxying and health checks come straight from Jellyfin/Emby.
+- Connection test for Jellyfin/Emby.
+
+### Notes
+- Watch stats, recaps, inactivity warnings and personal digests need watch history, which only Tautulli (Plex) provides today.
+- Jellyfin/Emby users' email addresses come from Jellyseerr or the Users page.
+
+ - 2026-12-20
 
 ### Added
 - Bounce handling. A permanent SMTP rejection (550/551/553/554) marks the address as bounced, and MediaMailer stops emailing it until you fix or retry it on the Users page. Optionally reads bounce reports (DSNs) from the sending mailbox over IMAP every 30 minutes.

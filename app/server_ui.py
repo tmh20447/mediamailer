@@ -14,7 +14,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, config, db
+from . import __version__, auth, config, db, media
 from .integrations import unraid
 from .integrations.arr import Arr
 from .integrations.audiobookshelf import Audiobookshelf
@@ -80,7 +80,7 @@ def server_page(request: Request):
 # ---------------------------------------------------------------- panels
 
 def p_activity(cfg):
-    t = _taut(cfg)
+    t = media.source(cfg)
     if not t.configured:
         return {"configured": False}
     a = t.activity() or {}
@@ -144,7 +144,7 @@ def p_libraries(cfg):
 
 
 def p_recent(cfg):
-    t = _taut(cfg)
+    t = media.source(cfg)
     if not t.configured:
         return {"configured": False}
     items = []
@@ -309,6 +309,16 @@ def api_panel(panel: str):
 def plex_image(thumb: str, w: int = 200, h: int = 300):
     """Poster proxy through Tautulli so the API key never reaches the browser."""
     cfg = config.load()
+    if thumb.startswith("jf:"):
+        jf = media.jellyfin(cfg)
+        if not jf.configured:
+            return Response(status_code=404)
+        try:
+            r = httpx.get(jf.image_url(thumb, w, h), headers=jf._headers(), timeout=15)
+            return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"),
+                            headers={"Cache-Control": "private, max-age=3600"})
+        except Exception:
+            return Response(status_code=502)
     t = _taut(cfg)
     if not (t.configured and thumb.startswith("/library/")):
         return Response(status_code=404)
