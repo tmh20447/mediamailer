@@ -36,6 +36,7 @@ SECRET_FIELDS = [
     ("cloudinary", "api_key"),
     ("bookshelf", "api_key"),
     ("requests", "forward_url"),
+    ("push", "admin_urls"),
 ]
 
 _lock = threading.Lock()
@@ -104,6 +105,7 @@ DEFAULTS = {
         "url": "",                # e.g. http://192.168.1.10:5055
         "api_key": "",
         "webhook_secret": "",     # optional shared secret checked on webhook
+        "public_url": "",         # address users open, for links in emails
     },
     "shelfarr": {
         "url": "",                # e.g. http://192.168.1.10:3000
@@ -202,6 +204,10 @@ DEFAULTS = {
         "subject": "We miss you on {server_name}!",
         "message": "It looks like you haven't watched anything in a while. If you'd like to keep your access, just fire up Plex and watch something!",
         "exempt_users": [],       # usernames to skip
+    },
+    "push": {
+        "enabled": False,
+        "admin_urls": "",       # Apprise URLs, one per line
     },
     "admin": {
         "enabled": False,
@@ -337,6 +343,9 @@ def load() -> dict:
     # Decrypt secrets for in-app use
     for section, key in SECRET_FIELDS:
         cfg[section][key] = decrypt_value(cfg.get(section, {}).get(key, ""))
+    for ov in (cfg.get("user_overrides") or {}).values():
+        if ov.get("push_url"):
+            ov["push_url"] = decrypt_value(ov["push_url"])
     # Migrate legacy single-digest config to the digests list
     if not cfg.get("digests"):
         legacy = cfg.get("digest", {})
@@ -360,6 +369,9 @@ def save(cfg: dict) -> None:
     for section, key in SECRET_FIELDS:
         if section in out and key in out[section]:
             out[section][key] = encrypt_value(out[section][key])
+    for ov in (out.get("user_overrides") or {}).values():
+        if ov.get("push_url"):
+            ov["push_url"] = encrypt_value(ov["push_url"])
     with _lock:
         tmp = CONFIG_PATH + ".tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

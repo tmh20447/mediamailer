@@ -2,7 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.1.0] - 2026-12-20
+## [1.2.0] - 2026-12-20
+
+### Added
+- Setup wizard: five steps (mail server, Plex, Tautulli, Seerr, send a sample) with a Test button on each. New installs land on it after creating the admin account; it's also under Settings → Setup guide.
+- Push notifications through Apprise (Discord, Telegram, ntfy, Pushover, Gotify, Slack and 90+ more).
+  - Each user can get email, push or both (Users page).
+  - Admin alerts, outage notices and the weekly report can also go to admin push URLs (Settings → Push notifications).
+  - Push URLs are encrypted at rest like other secrets.
+- Seerr "public address" setting for links in emails.
+
+ - 2026-12-20
 
 ### Changed
 - New look: OLED black with an amber accent taken from the logo.

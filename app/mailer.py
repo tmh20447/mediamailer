@@ -110,6 +110,12 @@ def resolve_inline_images(cfg: dict, html: str) -> str:
 
 def send(cfg: dict, kind: str, to: str, subject: str, html: str,
          bcc: list[str] | None = None) -> bool:
+    from . import push
+    try:
+        if push.route(cfg, kind, to, subject, html):
+            return True  # this user gets push only
+    except Exception as e:  # noqa: BLE001
+        db.applog("warn", f"Push routing failed: {e}")
     smtp = cfg["smtp"]
     if not smtp["host"] or not smtp["from_email"]:
         db.log_email(kind, to, subject, "error", "SMTP not configured")

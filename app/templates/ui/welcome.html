@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .wz { max-width: 760px; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 20px; padding: 0; list-style: none; }
+  .steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px;
+    background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .steps li .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--raise);
+    font: 600 11px var(--mono); }
+  .steps li.on { color: var(--text); box-shadow: 0 0 0 1px rgba(245,165,36,.5); }
+  .steps li.on .n { background: var(--accent); color: #000; }
+  .steps li.done { color: #6ee7b7; }
+  .steps li.done .n { background: rgba(52,211,153,.15); color: #6ee7b7; }
+  .step h2 { font-size: 20px; margin-bottom: 6px; }
+  .step .lead { color: var(--muted); margin: 0 0 18px; }
+  .step .row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .step .foot { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .step .foot .grow { flex: 1; }
+  .result { font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .result.ok { color: #6ee7b7; } .result.err { color: #fca5a5; }
+</style>
+<div class="wz">
+<div class="page-head"><div><h1>Set up MediaMailer</h1><p>Five quick steps. You can skip any of them and come back from Settings.</p></div></div>
+
+<ol class="steps" id="steps" aria-label="Setup steps">
+  <li data-i="0"><span class="n">1</span>Mail server</li>
+  <li data-i="1"><span class="n">2</span>Plex</li>
+  <li data-i="2"><span class="n">3</span>Tautulli</li>
+  <li data-i="3"><span class="n">4</span>Seerr</li>
+  <li data-i="4"><span class="n">5</span>Try it</li>
+</ol>
+
+<section class="card step" data-step="0" data-section="smtp" data-test="smtp">
+  <h2>Mail server</h2>
+  <p class="lead">MediaMailer sends through your own email account. For Gmail, make an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a> and use smtp.gmail.com, port 587.</p>
+  <div class="row2">
+    <div><label for="w-host">SMTP host</label><input id="w-host" data-k="host" type="text" value="{{ cfg.smtp.host }}" placeholder="smtp.gmail.com"></div>
+    <div><label for="w-port">Port</label><input id="w-port" data-k="port" type="number" value="{{ cfg.smtp.port or 587 }}"></div>
+  </div>
+  <div class="row2">
+    <div><label for="w-user">Username</label><input id="w-user" data-k="username" type="text" value="{{ cfg.smtp.username }}" autocomplete="off"></div>
+    <div><label for="w-pass">Password {% if cfg.smtp.password %}(saved){% endif %}</label><input id="w-pass" data-k="password" type="password" placeholder="{{ 'leave blank to keep' if cfg.smtp.password }}"></div>
+  </div>
+  <div class="row2">
+    <div><label for="w-fname">From name</label><input id="w-fname" data-k="from_name" type="text" value="{{ cfg.smtp.from_name }}" placeholder="Plex"></div>
+    <div><label for="w-femail">From address</label><input id="w-femail" data-k="from_email" type="email" value="{{ cfg.smtp.from_email }}" placeholder="you@gmail.com"></div>
+  </div>
+  <label class="check"><input type="checkbox" data-k="use_tls" {{ 'checked' if cfg.smtp.use_tls }}> STARTTLS (port 587)</label>
+  <label class="check"><input type="checkbox" data-k="use_ssl" {{ 'checked' if cfg.smtp.use_ssl }}> SSL (port 465)</label>
+  <div class="result" role="status"></div>
+  <div class="foot"><button class="btn secondary" data-act="test">Test connection</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
+</section>
+
+<section class="card step" data-step="1" data-section="plex" data-test="plex" hidden>
+  <h2>Plex</h2>
+  <p class="lead">Used for your server's name, library scans and availability checks. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/" target="_blank" rel="noopener">How to find your Plex token</a>.</p>
+  <div class="row2">
+    <div><label for="w-purl">Plex URL</label><input id="w-purl" data-k="url" type="text" value="{{ cfg.plex.url if cfg.plex.url != 'http://' }}" placeholder="http://192.168.1.10:32400"></div>
+    <div><label for="w-ptok">Token {% if cfg.plex.token %}(saved){% endif %}</label><input id="w-ptok" data-k="token" type="password" placeholder="{{ 'leave blank to keep' if cfg.plex.token }}"></div>
+  </div>
+  <div class="result" role="status"></div>
+  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn secondary" data-act="test">Test</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
+</section>
+
+<section class="card step" data-step="2" data-section="tautulli" data-test="tautulli" hidden>
+  <h2>Tautulli</h2>
+  <p class="lead">Strongly recommended: users, watch history, recently added and stats all come from Tautulli. The API key is in Tautulli → Settings → Web Interface.</p>
+  <div class="row2">
+    <div><label for="w-turl">Tautulli URL</label><input id="w-turl" data-k="url" type="text" value="{{ cfg.tautulli.url }}" placeholder="http://192.168.1.10:8181"></div>
+    <div><label for="w-tkey">API key {% if cfg.tautulli.api_key %}(saved){% endif %}</label><input id="w-tkey" data-k="api_key" type="password" placeholder="{{ 'leave blank to keep' if cfg.tautulli.api_key }}"></div>
+  </div>
+  <div class="result" role="status"></div>
+  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn secondary" data-act="test">Test</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
+</section>
+
+<section class="card step" data-step="3" data-section="overseerr" data-test="overseerr" hidden>
+  <h2>Seerr</h2>
+  <p class="lead">Overseerr, Jellyseerr or Seerr: request emails and users' email addresses. The API key is in Settings → General.</p>
+  <div class="row2">
+    <div><label for="w-ourl">Seerr URL (from MediaMailer)</label><input id="w-ourl" data-k="url" type="text" value="{{ cfg.overseerr.url }}" placeholder="http://192.168.1.10:5055"></div>
+    <div><label for="w-okey">API key {% if cfg.overseerr.api_key %}(saved){% endif %}</label><input id="w-okey" data-k="api_key" type="password" placeholder="{{ 'leave blank to keep' if cfg.overseerr.api_key }}"></div>
+  </div>
+  <div><label for="w-opub">Public address your users open (optional)</label><input id="w-opub" data-k="public_url" type="text" value="{{ cfg.overseerr.public_url }}" placeholder="https://requests.example.com"></div>
+  <p class="muted small">Then in Seerr → Settings → Notifications → Webhook, set the URL to <code id="hook-url">http://&lt;this-server&gt;:8484/webhook/overseerr</code>.</p>
+  <div class="result" role="status"></div>
+  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn secondary" data-act="test">Test</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
+</section>
+
+<section class="card step" data-step="4" hidden>
+  <h2>Try it</h2>
+  <p class="lead">Send yourself a sample email. If it arrives, you're set: next, turn on the emails you want.</p>
+  <div class="row2">
+    <div><label for="w-name">Server name in emails</label><input id="w-name" type="text" value="{{ cfg.server_name }}" placeholder="Plex"></div>
+    <div><label for="test-email-to">Send the sample to</label><input id="test-email-to" type="email" value="{{ cfg.smtp.from_email }}" placeholder="you@example.com"></div>
+  </div>
+  <div class="result" role="status"></div>
+  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn" data-act="sample">Send sample email</button><span class="grow"></span><a class="btn secondary" href="/emails">Choose emails</a><a class="btn secondary" href="/digests">Set up a digest</a><a class="btn ghost" href="/">Finish</a></div>
+</section>
+</div>
+
+<script>
+(function () {
+  const steps = [...document.querySelectorAll('.step')];
+  const dots = [...document.querySelectorAll('#steps li')];
+  const hook = document.getElementById('hook-url');
+  if (hook) hook.textContent = location.origin + '/webhook/overseerr';
+  let cur = 0;
+  function show(i) {
+    cur = Math.max(0, Math.min(steps.length - 1, i));
+    steps.forEach((s, k) => s.hidden = k !== cur);
+    dots.forEach((d, k) => { d.classList.toggle('on', k === cur); d.classList.toggle('done', k < cur); });
+    const f = steps[cur].querySelector('input'); if (f) f.focus();
+    history.replaceState(null, '', '#step-' + (cur + 1));
+  }
+  function values(step) {
+    const out = {};
+    step.querySelectorAll('[data-k]').forEach(el => { out[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; });
+    return out;
+  }
+  function say(step, ok, msg) {
+    const r = step.querySelector('.result'); r.className = 'result ' + (ok ? 'ok' : 'err'); r.textContent = msg;
+  }
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return r.json().catch(() => ({ ok: false, message: 'Unexpected response (' + r.status + ')' }));
+  }
+  steps.forEach(step => step.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-act]'); if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'back') return show(cur - 1);
+    if (act === 'skip') return show(cur + 1);
+    btn.disabled = true;
+    try {
+      if (act === 'test') {
+        const d = await post('/api/test/' + step.dataset.test, values(step)); say(step, d.ok !== false, d.message);
+      } else if (act === 'next') {
+        const d = await post('/api/wizard/' + step.dataset.section, values(step));
+        if (d.ok) show(cur + 1); else say(step, false, d.message);
+      } else if (act === 'sample') {
+        await post('/api/wizard/app', { server_name: document.getElementById('w-name').value });
+        const fd = new FormData(); fd.append('to', document.getElementById('test-email-to').value);
+        const r = await fetch('/action/test-email', { method: 'POST', body: fd });
+        const d = await r.json().catch(() => ({ ok: false, message: 'Unexpected response' }));
+        say(step, d.ok !== false, d.message);
+      }
+    } catch (e) { say(step, false, 'Request failed: ' + e); }
+    finally { btn.disabled = false; }
+  }));
+  const m = location.hash.match(/step-(\d)/);
+  show(m ? +m[1] - 1 : 0);
+})();
+</script>
+{% endblock %}

@@ -349,7 +349,7 @@ async def setup_submit(request: Request):
     save_auth({"username": username, "pw_hash": pw_hash, "salt": salt,
                "totp_secret": None, "totp_enabled": False, "backup_codes": [],
                "created": time.time()})
-    resp = RedirectResponse("/security", status_code=303)
+    resp = RedirectResponse("/welcome", status_code=303)
     set_session(resp, username)
     return resp
 

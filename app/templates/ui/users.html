@@ -12,7 +12,14 @@
         <td><strong>{{ u.friendly_name }}</strong><br><span class="muted">{{ u.username }}</span>
           <input type="hidden" name="username" value="{{ u.username }}"></td>
         <td><input type="email" name="email" value="{{ u.email }}" placeholder="no email">
-          {% if u.email and u.email_source %}<br><span class="muted" style="font-size:11px;">email from {{ u.email_source }}</span>{% endif %}</td>
+          {% if u.email and u.email_source %}<br><span class="muted" style="font-size:11px;">email from {{ u.email_source }}</span>{% endif %}
+          {% if cfg.push.enabled %}{% set ov = cfg.user_overrides.get(u.username, {}) %}
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <select name="notify_via" aria-label="Notify via" style="max-width:110px;padding:6px 8px;font-size:12.5px">
+              {% for v, l in [('email','Email'),('push','Push'),('both','Both')] %}<option value="{{ v }}" {{ 'selected' if (ov.notify_via or 'email') == v }}>{{ l }}</option>{% endfor %}
+            </select>
+            <input type="text" name="push_url" aria-label="Push URL" value="{{ '••••••' if ov.push_url }}" placeholder="Apprise URL, e.g. ntfys://ntfy.sh/topic" style="padding:6px 8px;font-size:12.5px">
+          </div>{% endif %}</td>
         <td>{% for s in u.sources %}<span class="pill na" style="margin:1px;">{{ s }}</span>{% endfor %}</td>
         <td class="muted">{{ human_ago(u.last_seen) }}
           {% set st = inact.get(u.username) %}

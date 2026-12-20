@@ -113,6 +113,65 @@ def dashboard(request: Request):
     ))
 
 
+WIZARD_FIELDS = {
+    "smtp": {"host": str, "port": int, "username": str, "password": str, "from_name": str,
+             "from_email": str, "use_tls": bool, "use_ssl": bool},
+    "plex": {"url": str, "token": str},
+    "tautulli": {"url": str, "api_key": str},
+    "overseerr": {"url": str, "api_key": str, "public_url": str},
+    "push": {"enabled": bool, "admin_urls": str},
+    "app": {"server_name": str},
+}
+
+
+@app.get("/welcome", response_class=HTMLResponse)
+def welcome_page(request: Request):
+    return templates.TemplateResponse(request, "welcome.html", ctx(request, "welcome"))
+
+
+@app.post("/api/wizard/{section}")
+async def wizard_save(section: str, request: Request):
+    """Save one wizard step. Blank secrets keep what's saved."""
+    fields = WIZARD_FIELDS.get(section)
+    if not fields:
+        return JSONResponse({"ok": False, "message": "Unknown step."}, status_code=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return JSONResponse({"ok": False, "message": "Invalid request."}, status_code=400)
+    cfg = config.load()
+    if section == "app":
+        name = str(body.get("server_name", "")).strip()
+        if name:
+            cfg["server_name"] = name
+        config.save(cfg)
+        return JSONResponse({"ok": True, "message": "Saved."})
+    target = cfg.setdefault(section, {})
+    secret = {k for s, k in config.SECRET_FIELDS if s == section}
+    for key, typ in fields.items():
+        if key not in body:
+            continue
+        v = body[key]
+        if typ is bool:
+            target[key] = bool(v)
+        elif typ is int:
+            try:
+                target[key] = int(v)
+            except (TypeError, ValueError):
+                pass
+        else:
+            v = str(v or "").strip()
+            if key in secret and not v:
+                continue
+            target[key] = v.rstrip("/") if key.endswith("url") and section != "push" else v
+    config.save(cfg)
+    try:
+        scheduler.reschedule()
+    except Exception:  # noqa: BLE001
+        pass
+    return JSONResponse({"ok": True, "message": "Saved."})
+
+
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
     return templates.TemplateResponse(request, "settings.html", ctx(
@@ -596,6 +655,11 @@ async def save_settings(request: Request):
                        from_name=f("smtp_from_name"), from_email=f("smtp_from_email"))
     if f("smtp_password"):
         cfg["smtp"]["password"] = f("smtp_password")
+    cfg["push"]["enabled"] = fb("push_enabled")
+    if f("push_admin_urls"):
+        cfg["push"]["admin_urls"] = str(form.get("push_admin_urls", "")).strip()
+    if fb("push_admin_clear"):
+        cfg["push"]["admin_urls"] = ""
 
     cfg["plex"].update(url=f("plex_url"))
     if f("plex_token"):
@@ -603,7 +667,7 @@ async def save_settings(request: Request):
     cfg["tautulli"].update(url=f("tautulli_url"))
     if f("tautulli_api_key"):
         cfg["tautulli"]["api_key"] = f("tautulli_api_key")
-    cfg["overseerr"].update(url=f("overseerr_url"))
+    cfg["overseerr"].update(url=f("overseerr_url"), public_url=f("overseerr_public_url").rstrip("/"))
     if f("overseerr_api_key"):
         cfg["overseerr"]["api_key"] = f("overseerr_api_key")
     cfg["shelfarr"].update(url=f("shelfarr_url"))
@@ -972,6 +1036,18 @@ def action_detect_name():
 
 # ---------- Connection tests ----------
 
+@app.post("/api/test-push")
+async def api_test_push(request: Request):
+    from . import push
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = {}
+    urls = str(body.get("urls") or "").strip() or config.load()["push"]["admin_urls"]
+    ok, msg = push.send(urls, "MediaMailer test", "Push notifications are working.")
+    return JSONResponse({"ok": ok, "message": msg})
+
+
 @app.post("/api/test/{service}")
 async def api_test(service: str, request: Request):
     """Tests the values currently in the form (falls back to saved config)."""
@@ -1161,6 +1237,9 @@ async def save_user(request: Request):
         ov["digest_optout"] = form.get("digest_optout") == "on"
         ov["inactivity_optout"] = form.get("inactivity_optout") == "on"
         ov["calendar_optout"] = form.get("calendar_optout") == "on"
+        ov["notify_via"] = str(form.get("notify_via") or "email")
+        if "push_url" in form and str(form.get("push_url", "")).strip() != "••••••":
+            ov["push_url"] = str(form.get("push_url", "")).strip()
         config.save(cfg)
     return RedirectResponse("/users", status_code=303)
 

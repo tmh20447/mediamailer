@@ -47,7 +47,7 @@
     <h2>{% if smtp_ok %}Turn on an email to get started{% else %}Connect your mail server first{% endif %}</h2>
     <p class="muted" style="margin:0">{% if smtp_ok %}Set up a digest or switch on request, welcome or inactivity emails.{% else %}MediaMailer needs SMTP before it can send anything.{% endif %}</p>
   </div>
-  <div class="side-actions"><a class="btn" href="{{ '/digests' if smtp_ok else '/settings' }}">{{ 'Set up a digest' if smtp_ok else 'Open settings' }}</a></div>
+  <div class="side-actions"><a class="btn" href="{{ '/digests' if smtp_ok else '/welcome' }}">{{ 'Set up a digest' if smtp_ok else 'Start setup' }}</a></div>
 </section>
 {% endif %}
 

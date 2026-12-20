@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-head"><div><h1>Settings</h1><p>Mail server, connections and the look of your emails.</p></div></div>
+<div class="page-head"><div><h1>Settings</h1><p>Mail server, connections and the look of your emails.</p></div><a class="btn secondary" href="/welcome">Setup guide</a></div>
   {% if saved %}<div class="flash">Settings saved. Scheduler updated.</div>{% endif %}
   <form method="post" action="/settings/save">
 
@@ -42,6 +42,19 @@
       <p class="muted">Gmail: use an <a href="https://myaccount.google.com/apppasswords" target="_blank">app password</a>, host smtp.gmail.com, port 587, STARTTLS.</p>
     </div>
 
+    <div class="section-title">Push notifications</div>
+    <div class="card">
+      <label class="check"><input type="checkbox" class="tgl" name="push_enabled" {{ 'checked' if cfg.push.enabled }}> Send push notifications too (via Apprise)</label>
+      <p class="muted small">Works with Discord, Telegram, ntfy, Pushover, Gotify, Slack, Home Assistant and <a href="https://github.com/caronc/apprise/wiki" target="_blank" rel="noopener">90+ more</a>. Users pick email, push or both on the <a href="/users">Users</a> page.</p>
+      <div><label for="push_admin_urls">Admin push URLs {% if cfg.push.admin_urls %}(saved){% endif %}</label>
+        <textarea id="push_admin_urls" name="push_admin_urls" rows="2" placeholder="{{ 'leave blank to keep' if cfg.push.admin_urls else 'e.g. ntfys://ntfy.sh/my-topic  or  discord://webhook_id/webhook_token' }}"></textarea></div>
+      <p class="muted small">Admin alerts, outage notices and the weekly report also go here. One URL per line.</p>
+      <div class="actions">
+        <button type="button" class="btn secondary small" onclick="action('/api/test-push', {urls: document.getElementById('push_admin_urls').value}, this)">Send test push</button>
+        {% if cfg.push.admin_urls %}<label class="check" style="margin:0"><input type="checkbox" name="push_admin_clear"> Remove saved admin URLs</label>{% endif %}
+      </div>
+    </div>
+
     <div class="section-title">Connections</div>
     <div class="card">
       <div class="conn-grid">
@@ -61,6 +74,7 @@
           <h3>Seerr <span class="hint">Overseerr / Jellyseerr / Seerr — requests, user emails</span></h3>
           <div class="row"><label>URL</label><input type="text" id="overseerr_url" name="overseerr_url" value="{{ cfg.overseerr.url }}" placeholder="http://192.168.1.10:5055"></div>
           <div class="row"><label>API key {{ '(saved)' if cfg.overseerr.api_key }}</label><input type="password" id="overseerr_api_key" name="overseerr_api_key" placeholder="{{ 'leave blank to keep' if cfg.overseerr.api_key else 'Settings → General' }}"></div>
+          <div class="row"><label>Public address (for links in emails)</label><input type="text" name="overseerr_public_url" value="{{ cfg.overseerr.public_url }}" placeholder="https://requests.example.com"></div>
           <button type="button" class="btn secondary small" onclick="testConn('overseerr', {url:'overseerr_url', api_key:'overseerr_api_key'}, this)">Test</button>
         </div>
         <div class="conn-card">
