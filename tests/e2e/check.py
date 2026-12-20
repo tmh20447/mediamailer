@@ -289,7 +289,7 @@ def test_plex(c: httpx.Client):
         import re
         ids = re.findall(r"/action/run-digest/([\w-]+)", c.get("/").text)
         if ids:
-            r = c.post(f"/action/run-digest/{ids[0]}").json()
+            r = c.post(f"/action/run-digest/{ids[0]}", timeout=300).json()
             got = wait_for(lambda: mails_to("digest1@e2e.test"), 60)
             check("[plex] digest built from real Tautulli and sent", bool(got), r.get("message", ""))
             if got:
@@ -308,7 +308,7 @@ def test_plex(c: httpx.Client):
         if ids:
             set_cfg(D, {"digests": [dict(json.loads(py_with_config(D, "from app import config;import json;print(json.dumps(config.load()['digests'][0]))")),
                                     personalize=True, recipients_mode="custom", custom_recipients=["digest3@e2e.test"])]})
-            r = c.post(f"/action/run-digest/{ids[0]}").json()
+            r = c.post(f"/action/run-digest/{ids[0]}", timeout=300).json()
             check("[plex] personal digest runs", bool(wait_for(lambda: mails_to("digest3@e2e.test"), 60)), r.get("message", ""))
     else:
         skip("[plex] real Tautulli/Seerr/arr checks", "LIVE_CONFIG not given")
