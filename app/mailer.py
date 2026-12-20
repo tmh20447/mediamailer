@@ -24,6 +24,12 @@ env = Environment(
 )
 
 from markupsafe import Markup, escape  # noqa: E402
+def _t(text: str, lang: str = "en") -> str:
+    from .i18n import translate
+    return translate(text, lang)
+
+
+env.globals["t"] = _t
 env.filters["nl2br"] = lambda s: Markup("<br>".join(escape(s or "").splitlines()))
 
 _CID_RE = re.compile(r'cid:([\w.\- ]+)')
@@ -65,15 +71,62 @@ def enrich_theme(theme: dict | None) -> dict:
         at = _mix(at, "#ffffff" if lc < 128 else "#000000", 0.16)
     t["accent_text"] = at
     t["accent_fg"] = "#111827" if _luma(accent) >= 140 else "#ffffff"
+    t["light"] = lc >= 160
     t.setdefault("header_align", "left")
     return t
+
+
+# Dark-theme text colours in the templates and what they become on a light card.
+_LIGHT_TEXT = {"#ffffff": "#111827", "#fff": "#111827", "white": "#111827",
+               "#e5e7eb": "#1f2937", "#d1d5db": "#374151", "#9ca3af": "#4b5563",
+               "#6b7280": "#4b5563", "#818cf8": "#4f46e5"}
+_LIGHT_BG = {"#1f2937": "#f3f4f6", "#374151": "#e5e7eb", "#111827": "#ffffff"}
+_STYLE_RE = re.compile(r'style="([^"]*)"')
+
+
+def _lighten_style(style: str, accent: str) -> str:
+    on_accent = accent and accent.lower() in style.lower() and "background" in style.lower()
+    def col(m):
+        prop, val = m.group(1), m.group(2)
+        if prop.lower() == "color" and not on_accent:
+            return f"{prop}:{_LIGHT_TEXT.get(val.lower(), val)}"
+        if prop.lower() in ("background", "background-color"):
+            return f"{prop}:{_LIGHT_BG.get(val.lower(), val)}"
+        return m.group(0)
+    style = re.sub(r"(color|background-color|background)\s*:\s*(#[0-9a-fA-F]{3,6}\b|white)", col, style)
+    style = re.sub(r"(border(?:-top|-bottom|-left|-right)?\s*:\s*1px solid )(#374151|#1f2937)",
+                   lambda m: m.group(1) + "#e5e7eb", style)
+    if not on_accent:
+        style = style.replace("rgba(255,255,255,0.1)", "rgba(0,0,0,0.1)").replace("rgba(255,255,255,.1)", "rgba(0,0,0,.1)")
+    return style
+
+
+def lighten(html: str, theme: dict) -> str:
+    """Recolour hard-coded dark-theme text for a light email theme."""
+    accent = (theme or {}).get("accent") or ""
+    # Regions marked keep-dark (e.g. the backdrop box in request emails) stay as designed.
+    parts = re.split(r"(<!--keep-dark-->.*?<!--/keep-dark-->)", html, flags=re.S)
+    html = "".join(p if p.startswith("<!--keep-dark-->") else
+                   _STYLE_RE.sub(lambda m: f'style="{_lighten_style(m.group(1), accent)}"', p)
+                   for p in parts)
+    return (html.replace('content="dark"', 'content="light"')
+                .replace('class="gm-s"', 'class="gm-off"').replace('class="gm-d"', 'class="gm-off"'))
 
 
 def render(template_name: str, **ctx) -> str:
     if "theme" in ctx:
         ctx["theme"] = enrich_theme(ctx["theme"])
     ctx.setdefault("_tpl", template_name)
-    return env.get_template(template_name).render(**ctx)
+    if "lang" not in ctx:
+        try:
+            from . import config as _config
+            ctx["lang"] = _config.load().get("language") or "en"
+        except Exception:  # noqa: BLE001
+            ctx["lang"] = "en"
+    html = env.get_template(template_name).render(**ctx)
+    if (ctx.get("theme") or {}).get("light"):
+        html = lighten(html, ctx["theme"])
+    return html
 
 
 def resolve_inline_images(cfg: dict, html: str) -> str:

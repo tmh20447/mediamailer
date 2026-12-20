@@ -329,6 +329,7 @@ DEFAULTS = {
                     "If you'd like back in, just reply to this email."),
     },
     "server_name": "Plex",
+    "language": "en",             # language of default email texts: en, es, de, fr
     "email_texts": {},            # per-kind custom text overrides (see emailmeta.py)
     "user_overrides": {},         # username -> {"email": ..., "digest": bool, "inactivity": bool}
 }

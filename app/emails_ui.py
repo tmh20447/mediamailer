@@ -62,6 +62,11 @@ def emails_page(request: Request, e: str = ""):
     })
 
 
+# Preview-only theme overrides: "how would this look on a light/dark theme?"
+PREVIEW_MODES = {"light": {"bg": "#f3f4f6", "card_bg": "#ffffff"},
+                 "dark": {"bg": "#000000", "card_bg": "#0a0a0a"}}
+
+
 @router.post("/emails/preview/{eid}", response_class=HTMLResponse)
 async def emails_preview(eid: str, request: Request):
     if not emailmeta.catalog_entry(eid):
@@ -72,6 +77,9 @@ async def emails_preview(eid: str, request: Request):
         body = {}
     try:
         tmp = _apply(config.load(), eid, body)
+        mode = body.get("preview_mode")
+        if mode in PREVIEW_MODES:
+            tmp["email_theme"] = {**tmp.get("email_theme", {}), **PREVIEW_MODES[mode]}
         subject, html = emailpreview.render_sample(tmp, eid)
     except Exception as ex:  # noqa: BLE001
         return HTMLResponse(f"<pre style='color:#f87171'>Preview failed: {ex}</pre>")

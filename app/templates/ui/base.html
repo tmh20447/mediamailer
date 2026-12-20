@@ -25,7 +25,7 @@
     <a class="link {{ 'active' if page == 'settings' }}" href="/settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</a>
     <a class="link {{ 'active' if page == 'logs' }}" href="/logs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Logs</a>
     </nav>
-    <div class="me"><span class="av">{{ (current_user or 'a')[:1] }}</span><a href="/security" style="margin-left:0;color:var(--text2);font-size:13px;font-weight:600">{{ current_user or 'Account' }}</a><a href="/logout">Log out</a></div>
+    <div class="me"><span class="av">{{ (current_user or 'a')[:1] }}</span><a href="/security" style="margin-left:0;color:var(--text2);font-size:13px;font-weight:600;display:flex;flex-direction:column;line-height:1.25">{{ current_user or 'Account' }}{% if current_role is defined and current_role and current_role != 'owner' %}<small style="color:var(--muted);font-weight:500;font-size:11px">{{ current_role }}</small>{% endif %}</a><a href="/logout">Log out</a></div>
   </aside>
   <main class="wrap">
     {% block content %}{% endblock %}

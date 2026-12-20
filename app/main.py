@@ -68,7 +68,8 @@ app.include_router(api_v1.router)
 
 def ctx(request: Request, page: str, **extra):
     return {"request": request, "page": page, "cfg": config.load(), "version": __version__,
-            "current_user": auth.current_user(request), **extra}
+            "current_user": auth.current_user(request),
+            "current_role": auth.role_of(auth.current_user(request)), **extra}
 
 
 # ---------- Pages ----------
@@ -667,6 +668,9 @@ async def save_settings(request: Request):
     fb = lambda k: form.get(k) == "on"               # noqa: E731
 
     cfg["server_name"] = f("server_name", "Plex") or "Plex"
+    from .i18n import LANGUAGES
+    if f("language") in LANGUAGES:
+        cfg["language"] = f("language")
     cfg["app"]["base_url"] = f("app_base_url").rstrip("/")
     cfg["app"]["archive_domain"] = (f("app_archive_domain")
                                     .replace("https://", "").replace("http://", "")

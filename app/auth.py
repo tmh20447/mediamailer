@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import re
 import os
 import secrets
 import struct
@@ -78,6 +79,28 @@ def save_auth(data: dict) -> None:
 def account_exists() -> bool:
     a = load_auth()
     return bool(a and a.get("pw_hash"))
+
+
+ROLES = ("admin", "viewer")
+
+
+def role_of(username: str | None, auth: dict | None = None) -> str | None:
+    """owner (the account made at setup) | admin | viewer | None (no such account)."""
+    if not username:
+        return None
+    auth = auth if auth is not None else (load_auth() or {})
+    if username == auth.get("username"):
+        return "owner"
+    for acc in auth.get("accounts") or []:
+        if acc.get("username") == username:
+            return acc.get("role") if acc.get("role") in ROLES else "viewer"
+    return None
+
+
+def _account(auth: dict, username: str) -> dict | None:
+    if username == auth.get("username"):
+        return auth
+    return next((a for a in auth.get("accounts") or [] if a.get("username") == username), None)
 
 
 # ---------- password hashing ----------
@@ -219,13 +242,16 @@ def _authentik_user(request) -> str | None:
     if not any(ip in n for n in _TRUSTED_NETS):
         return None
     a = load_auth() or {}
+    if role_of(user, a):
+        return user
     return a.get("username") or user
 
 def current_user(request: Request) -> str | None:
     _ak = _authentik_user(request)
     if _ak:
         return _ak
-    return _unsign(request.cookies.get(SESSION_COOKIE), SESSION_MAX_AGE)
+    user = _unsign(request.cookies.get(SESSION_COOKIE), SESSION_MAX_AGE)
+    return user if role_of(user) else None
 
 
 def set_session(response, username: str) -> None:
@@ -271,6 +297,25 @@ ARCHIVE_HOST_ALLOWED = ("/public/", "/static/", "/media/", "/webhook/")
 ARCHIVE_HOST_EXACT = {"/health", "/prefs"}
 
 
+VIEWER_ALLOWED_POSTS = {"/security/password", "/logout"}
+OWNER_ONLY_PREFIXES = ("/security/2fa/",)
+SENSITIVE_GETS = ("/backup/export",)
+
+
+def _role_denied(request: Request, path: str) -> str | None:
+    role = role_of(current_user(request))
+    if role == "owner":
+        return None
+    if path.startswith(OWNER_ONLY_PREFIXES):
+        return "Only the owner account can change two-factor settings."
+    if role == "viewer":
+        if path.startswith(SENSITIVE_GETS):
+            return "Read-only account."
+        if request.method not in ("GET", "HEAD") and path not in VIEWER_ALLOWED_POSTS:
+            return "Read-only account: ask an admin to make this change."
+    return None
+
+
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
@@ -307,6 +352,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         elif request.method not in ("GET", "HEAD") and _cross_site(request):
             return JSONResponse({"ok": False, "message": "Cross-site request blocked."},
                                 status_code=403)
+        elif (denied := _role_denied(request, path)):
+            return JSONResponse({"ok": False, "message": denied}, status_code=403)
         else:
             resp = await call_next(request)
         for k, v in SEC_HEADERS.items():
@@ -374,13 +421,14 @@ async def login_submit(request: Request):
     auth = load_auth() or {}
     username = str(form.get("username", "")).strip()
     password = str(form.get("password", ""))
-    if (username != auth.get("username")
-            or not verify_password(password, auth.get("pw_hash", ""), auth.get("salt", ""))):
+    acc = _account(auth, username) if username else None
+    if (not acc or not acc.get("pw_hash")
+            or not verify_password(password, acc.get("pw_hash", ""), acc.get("salt", ""))):
         record_failure(ip)
         return templates.TemplateResponse(request, "login.html", {
             "request": request, "page": "login", "stage": "password",
             "error": "Invalid username or password."})
-    if auth.get("totp_enabled"):
+    if acc is auth and auth.get("totp_enabled"):
         resp = RedirectResponse("/login/2fa", status_code=303)
         token = signer().sign(username.encode()).decode()
         resp.set_cookie(PENDING_COOKIE, token, max_age=PENDING_MAX_AGE,
@@ -430,15 +478,61 @@ def logout():
     return resp
 
 
+def _security_ctx(request: Request, auth: dict, **extra) -> dict:
+    me = current_user(request) or auth.get("username", "")
+    role = role_of(me, auth)
+    return {"request": request, "page": "security",
+            "totp_enabled": auth.get("totp_enabled", False),
+            "backup_count": len(auth.get("backup_codes", [])),
+            "username": me, "role": role, "current_user": me,
+            "owner": auth.get("username", ""),
+            "accounts": auth.get("accounts") or [] if role in ("owner", "admin") else [],
+            "pending_secret": None, "otpauth": None, "backup_codes": None, "error": None,
+            **extra}
+
+
 @router.get("/security", response_class=HTMLResponse)
 def security_page(request: Request):
+    return templates.TemplateResponse(request, "security.html", _security_ctx(request, load_auth() or {}))
+
+
+@router.post("/security/accounts/add", response_class=HTMLResponse)
+async def account_add(request: Request):
+    form = await request.form()
     auth = load_auth() or {}
-    return templates.TemplateResponse(request, "security.html", {
-        "request": request, "page": "security",
-        "totp_enabled": auth.get("totp_enabled", False),
-        "backup_count": len(auth.get("backup_codes", [])),
-        "username": auth.get("username", ""),
-        "pending_secret": None, "otpauth": None, "backup_codes": None, "error": None})
+    if role_of(current_user(request), auth) not in ("owner", "admin"):
+        return JSONResponse({"ok": False, "message": "Not allowed."}, status_code=403)
+    uname = str(form.get("username", "")).strip()
+    pw = str(form.get("password", ""))
+    role = str(form.get("role", "viewer"))
+    error = None
+    if not uname or not re.fullmatch(r"[A-Za-z0-9._@-]{2,64}", uname):
+        error = "Usernames are 2–64 letters, numbers or . _ @ -"
+    elif role_of(uname, auth):
+        error = "That username already exists."
+    elif len(pw) < 10:
+        error = "Passwords for new accounts must be at least 10 characters."
+    elif role not in ROLES:
+        error = "Pick a role."
+    if not error:
+        pw_hash, salt = hash_password(pw)
+        auth.setdefault("accounts", []).append({"username": uname, "pw_hash": pw_hash, "salt": salt,
+                                                "role": role, "created": int(time.time())})
+        save_auth(auth)
+    return templates.TemplateResponse(request, "security.html", _security_ctx(
+        request, auth, error=error, flash=None if error else f"Added {uname} ({role})."))
+
+
+@router.post("/security/accounts/remove")
+async def account_remove(request: Request):
+    form = await request.form()
+    auth = load_auth() or {}
+    if role_of(current_user(request), auth) not in ("owner", "admin"):
+        return JSONResponse({"ok": False, "message": "Not allowed."}, status_code=403)
+    uname = str(form.get("username", ""))
+    auth["accounts"] = [a for a in auth.get("accounts") or [] if a.get("username") != uname]
+    save_auth(auth)
+    return RedirectResponse("/security", status_code=303)
 
 
 @router.post("/security/2fa/start", response_class=HTMLResponse)
@@ -507,11 +601,12 @@ async def twofa_disable(request: Request):
 async def change_password(request: Request):
     form = await request.form()
     auth = load_auth() or {}
+    acc = _account(auth, current_user(request) or "") or {}
     current = str(form.get("current", ""))
     new = str(form.get("new", ""))
     confirm = str(form.get("confirm", ""))
     error = None
-    if not verify_password(current, auth.get("pw_hash", ""), auth.get("salt", "")):
+    if not verify_password(current, acc.get("pw_hash", ""), acc.get("salt", "")):
         error = "Current password is incorrect."
     elif len(new) < 8:
         error = "New password must be at least 8 characters."
@@ -519,12 +614,7 @@ async def change_password(request: Request):
         error = "New passwords do not match."
     if not error:
         pw_hash, salt = hash_password(new)
-        auth.update(pw_hash=pw_hash, salt=salt)
+        acc.update(pw_hash=pw_hash, salt=salt)
         save_auth(auth)
-    return templates.TemplateResponse(request, "security.html", {
-        "request": request, "page": "security",
-        "totp_enabled": auth.get("totp_enabled", False),
-        "backup_count": len(auth.get("backup_codes", [])),
-        "username": auth.get("username", ""),
-        "pending_secret": None, "otpauth": None, "backup_codes": None,
-        "error": error, "pw_changed": error is None})
+    return templates.TemplateResponse(request, "security.html", _security_ctx(
+        request, auth, error=error, pw_changed=error is None))

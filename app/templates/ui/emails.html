@@ -35,6 +35,12 @@
   .savebar { position: sticky; bottom: 14px; z-index: 5; background: var(--panel); backdrop-filter: blur(12px); border: 1px solid var(--border2); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
   .dirty-dot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .dirty .dirty-dot { display: inline-block; }
+  .pv-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--bg2); box-shadow: 0 0 0 1px var(--line); }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: 500 12.5px inherit; font-family: inherit; padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+  .seg button.on { background: var(--raise); color: var(--text); }
+  .pv-stage { display: flex; justify-content: center; }
+  .pv-stage.phone .em-frame { width: 390px; }
 </style>
 
 <div class="em-layout">
@@ -131,8 +137,14 @@
   <!-- 3. live preview -->
   <div class="em-preview">
     <div class="bar"><strong style="font-size:13px;">Live preview</strong><span class="muted" style="font-size:12px;">sample data · updates as you type</span><span style="flex:1"></span><a class="btn secondary small" target="_blank" href="/emails/view/{{ eid }}">Open full size</a></div>
+    <div class="pv-tools" role="group" aria-label="Preview options">
+      <div class="seg" data-g="w"><button type="button" class="on" data-v="desktop">Desktop</button><button type="button" data-v="phone">Phone</button></div>
+      <div class="seg" data-g="c"><button type="button" class="on" data-v="full" title="Most clients: Gmail, Apple Mail, Outlook.com">Full</button><button type="button" data-v="nostyle" title="Clients that drop embedded CSS, e.g. some webmail and older mobile apps">No CSS</button><button type="button" data-v="text" title="What push notifications and text-only clients show">Text</button></div>
+      <div class="seg" data-g="m"><button type="button" class="on" data-v="">Theme</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
+    </div>
     <div class="em-subject"><span>Subject</span><b id="pv-subject">…</b></div>
-    <iframe id="pv" class="em-frame" title="Email preview"></iframe>
+    <div class="pv-stage"><iframe id="pv" class="em-frame" title="Email preview"></iframe></div>
+    <p class="muted small" style="margin:8px 2px 0">Client views are approximations. Send yourself a test to see the real thing.</p>
   </div>
 </div>
 
@@ -159,11 +171,33 @@
     catch (e) { return ''; }
   }
 
+  var PV = { w: 'desktop', c: 'full', m: '' };
+  document.querySelectorAll('.seg').forEach(function (g) {
+    g.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      g.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      PV[g.dataset.g] = b.dataset.v;
+      document.querySelector('.pv-stage').classList.toggle('phone', PV.w === 'phone');
+      refresh();
+    });
+  });
+  function asClient(html) {
+    if (PV.c === 'nostyle') return html.replace(/<style[\s\S]*?<\/style>/gi, '');
+    if (PV.c === 'text') {
+      var d = new DOMParser().parseFromString(html, 'text/html');
+      d.querySelectorAll('style,script,head').forEach(function (n) { n.remove(); });
+      var t = (d.body.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
+      return '<pre style="white-space:pre-wrap;font:14px/1.6 ui-monospace,Menlo,monospace;color:#e5e5e5;background:#050505;margin:0;padding:20px">'
+        + t.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>';
+    }
+    return html;
+  }
   async function refresh() {
     try {
-      var r = await fetch('/emails/preview/' + EID, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
+      var body = payload(); body.preview_mode = PV.m;
+      var r = await fetch('/emails/preview/' + EID, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       var html = await r.text();
-      document.getElementById('pv').srcdoc = html;
+      document.getElementById('pv').srcdoc = asClient(html);
       var s = r.headers.get('X-Email-Subject');
       document.getElementById('pv-subject').textContent = s ? hexToStr(s) : '';
     } catch (e) { document.getElementById('pv-subject').textContent = 'Preview failed: ' + e; }

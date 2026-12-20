@@ -2,7 +2,15 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.5.0] - 2026-12-20
+## [1.6.0] - 2026-12-20
+
+### Added
+- Email preview switcher: desktop or phone width; full, no-CSS or text-only rendering (to approximate clients that drop embedded styles, and what push shows); and preview on a light or dark theme.
+- Light email themes. Presets "Light", "Light, amber" and "OLED black"; on a light theme, text, borders and panels are recoloured automatically, while dark backdrop boxes stay readable.
+- Email language: default email texts in English, Spanish, German or French (Settings → General). Texts you've customized are sent as written.
+- Multiple accounts. The owner can add admins (full access except the owner's 2FA) and viewers (read-only; no backup download). Removing an account signs it out immediately; everyone can change their own password. With Authentik, a header username that matches an account gets that account's role.
+
+ - 2026-12-20
 
 ### Added
 - REST API for Home Assistant and scripts (`/api/v1/status`, `/api/v1/emails`, `/api/v1/run/<job>`), authenticated with API tokens created in Settings → Integrations. Only a hash of each token is stored.

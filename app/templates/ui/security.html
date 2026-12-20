@@ -15,6 +15,11 @@
     </form>
   </div>
 
+  {% set my_role = role if role is defined else 'owner' %}
+  {% if my_role != 'owner' %}
+  <div class="card"><h2>Two-factor authentication <span class="pill na">owner only</span></h2>
+    <p class="muted">Two-factor sign-in is available on the owner account. Ask the owner to use Authentik or another sign-in proxy if you need it for this account.</p></div>
+  {% else %}
   <div class="card">
     <h2>Two-factor authentication
       {% if totp_enabled %}<span class="pill up">enabled</span>{% else %}<span class="pill na">off</span>{% endif %}
@@ -54,4 +59,31 @@
       </form>
     {% endif %}
   </div>
+  {% endif %}
+
+  {% if my_role in ('owner', 'admin') %}
+  <div class="card" id="accounts">
+    <h2>Accounts <span class="hint">people who can sign in to MediaMailer</span></h2>
+    {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+    <div class="tbl-wrap"><table class="data">
+      <thead><tr><th scope="col" style="width:40%">User</th><th scope="col" style="width:25%">Role</th><th scope="col" style="width:20%">Two-factor</th><th scope="col" style="width:15%"></th></tr></thead>
+      <tbody>
+        <tr><td><b>{{ owner }}</b></td><td>Owner</td><td>{{ 'On' if totp_enabled else 'Off' }}</td><td></td></tr>
+        {% for a in accounts %}
+        <tr><td>{{ a.username }}</td><td>{{ 'Admin' if a.role == 'admin' else 'Viewer (read-only)' }}</td><td class="muted">n/a</td>
+          <td><form method="post" action="/security/accounts/remove" style="margin:0"><input type="hidden" name="username" value="{{ a.username }}"><button class="btn small danger" onclick="return confirm('Remove {{ a.username }}? They are signed out right away.')">Remove</button></form></td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <form method="post" action="/security/accounts/add" style="margin-top:14px">
+      <div class="grid">
+        <div><label for="acc-user">Username</label><input id="acc-user" type="text" name="username" autocomplete="off"></div>
+        <div><label for="acc-pass">Password (10+ characters)</label><input id="acc-pass" type="password" name="password" autocomplete="new-password"></div>
+        <div><label for="acc-role">Role</label><select id="acc-role" name="role"><option value="viewer">Viewer: can look, can't change anything</option><option value="admin">Admin: full access except the owner's 2FA</option></select></div>
+      </div>
+      <button class="btn secondary" style="margin-top:12px">Add account</button>
+    </form>
+    <p class="muted small" style="margin-top:10px">With Authentik, a header sign-in whose username matches an account here gets that account's role; any other Authentik user signs in as the owner.</p>
+  </div>
+  {% endif %}
 {% endblock %}

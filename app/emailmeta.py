@@ -190,8 +190,14 @@ def default_for(field: dict) -> str:
 
 
 def effective(cfg: dict, kind: str, key: str) -> str:
+    """The saved text, or the default in the email language (Settings → General)."""
     fd = _FIELDS[(kind, key)]
-    return get_raw(cfg, fd["path"]) or default_for(fd)
+    raw = get_raw(cfg, fd["path"])
+    default = default_for(fd)
+    if raw and raw != default:
+        return raw
+    from .i18n import translate
+    return translate(default, cfg.get("language") or "en")
 
 
 def is_customized(cfg: dict, kind: str, key: str) -> bool:
