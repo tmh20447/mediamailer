@@ -64,18 +64,37 @@ def wait_http(url: str, secs: int = 180):
     return False
 
 
+def _retry(fn, what: str, secs: int = 240):
+    """Jellyfin answers 503 while it finishes starting / migrating; keep trying."""
+    end = time.time() + secs
+    last = None
+    while time.time() < end:
+        try:
+            r = fn()
+            if r.status_code < 500:
+                return r
+            last = f"HTTP {r.status_code}"
+        except Exception as e:  # noqa: BLE001
+            last = str(e)
+        time.sleep(4)
+    raise RuntimeError(f"Jellyfin {what}: {last}")
+
+
 def setup_jellyfin() -> str:
-    assert wait_http(f"{JF}/System/Info/Public"), "Jellyfin didn't start"
+    assert wait_http(f"{JF}/System/Info/Public", 300), "Jellyfin didn't start"
     c = httpx.Client(base_url=JF, timeout=30)
-    c.post("/Startup/Configuration", json={"UICulture": "en-US", "MetadataCountryCode": "US",
-                                           "PreferredMetadataLanguage": "en"})
-    c.get("/Startup/User")
-    c.post("/Startup/User", json={"Name": "e2e", "Password": "e2e-jellyfin-pw"})
-    c.post("/Startup/RemoteAccess", json={"EnableRemoteAccess": True, "EnableAutomaticPortMapping": False})
-    c.post("/Startup/Complete")
+    info = _retry(lambda: c.get("/System/Info/Public"), "info").json()
+    if not info.get("StartupWizardCompleted"):
+        _retry(lambda: c.post("/Startup/Configuration", json={"UICulture": "en-US", "MetadataCountryCode": "US",
+                                                              "PreferredMetadataLanguage": "en"}), "startup config")
+        _retry(lambda: c.get("/Startup/User"), "startup user")
+        _retry(lambda: c.post("/Startup/User", json={"Name": "e2e", "Password": "e2e-jellyfin-pw"}), "create user")
+        _retry(lambda: c.post("/Startup/RemoteAccess", json={"EnableRemoteAccess": True,
+                                                             "EnableAutomaticPortMapping": False}), "remote access")
+        _retry(lambda: c.post("/Startup/Complete"), "complete")
     auth = 'MediaBrowser Client="e2e", Device="e2e", DeviceId="mm-e2e", Version="1.0"'
-    r = c.post("/Users/AuthenticateByName", json={"Username": "e2e", "Pw": "e2e-jellyfin-pw"},
-               headers={"Authorization": auth})
+    r = _retry(lambda: c.post("/Users/AuthenticateByName", json={"Username": "e2e", "Pw": "e2e-jellyfin-pw"},
+                              headers={"Authorization": auth}), "sign-in")
     r.raise_for_status()
     tok = r.json()["AccessToken"]
     h = {"Authorization": f'{auth}, Token="{tok}"'}
