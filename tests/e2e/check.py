@@ -182,6 +182,8 @@ print(json.dumps({k: c[k] for k in ("plex", "tautulli", "overseerr", "arr", "ema
             d["enabled"] = False            # only sent when the test says so
             d["recipients_mode"] = "custom"  # never email real people, even via Mailpit
             d["custom_recipients"] = ["digest1@e2e.test", "digest2@e2e.test"]
+        # Test webhooks come from inside the private test network; don't need your real secret
+        live["overseerr"] = dict(live.get("overseerr") or {}, webhook_secret="")
         live["status_monitor"] = dict(live.get("status_monitor") or {}, enabled=False, notify_users=False)
         plex.update({k: v for k, v in live.items() if k != "server_name"})
         if os.path.isdir("/live/images"):
