@@ -6,6 +6,21 @@ Email newsletters and notifications for your Plex, Jellyfin or Emby server and t
 
 > MediaMailer is an independent project and is not affiliated with or endorsed by Plex Inc.
 
+## Screenshots
+
+<p align="center"><img src="docs/screenshots/overview.png" width="860" alt="Overview: next scheduled email, outbox, delivery log and what needs attention"></p>
+
+| | |
+|---|---|
+| ![Server page: now playing, requests waiting, downloads](docs/screenshots/server.png) | ![Email editor with live preview](docs/screenshots/emails.png) |
+| **Server**: live streams, Seerr requests to approve, upcoming releases, downloads, storage | **Emails**: edit every email with a live desktop/phone preview |
+| ![Digest schedule editor](docs/screenshots/digests.png) | ![Users merged from Tautulli and Seerr](docs/screenshots/users.png) |
+| **Digests**: scheduled newsletters built from sections | **Users**: merged from Tautulli and Seerr, with per-user opt-outs |
+| ![Branding: upload your own logo](docs/screenshots/branding.png) | <img src="docs/screenshots/login-mobile.png" width="260" alt="Sign-in page on a phone"> |
+| **Branding**: upload your own logo for emails and the app | Works on a phone |
+
+Screenshots use made-up demo data.
+
 ## What it sends
 
 - **Recently-added digests**: a scheduled newsletter of new movies, shows and books, with posters. Past issues are kept in a browsable archive.

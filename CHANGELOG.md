@@ -2,6 +2,19 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.1] - 2026-12-20
+
+### Added
+- Branding section in Settings: upload your own logo and choose it for emails, for the app's sidebar, or both. The app shows the MediaMailer icon until you pick one.
+- Screenshots in the README and the Unraid template.
+- `bounces` job for the REST API (`/api/v1/run/bounces`).
+- End-to-end test bench (`tests/e2e/up.sh`): spins up Mailpit, ntfy, Mosquitto, GreenMail and Jellyfin in Docker and checks every integration against them.
+
+### Changed
+- IMAP bounce checking now verifies the server's TLS certificate. Tick "self-signed certificate" for servers that use one.
+- The stylesheet URL now carries the version, so browsers pick up a new look right after an update instead of showing a cached one.
+- Favicon uses the MediaMailer icon.
+
 ## [1.6.0] - 2026-12-20
 
 ### Added
@@ -10,7 +23,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Email language: default email texts in English, Spanish, German or French (Settings → General). Texts you've customized are sent as written.
 - Multiple accounts. The owner can add admins (full access except the owner's 2FA) and viewers (read-only; no backup download). Removing an account signs it out immediately; everyone can change their own password. With Authentik, a header username that matches an account gets that account's role.
 
- - 2026-12-20
+## [1.5.0] - 2026-12-20
 
 ### Added
 - REST API for Home Assistant and scripts (`/api/v1/status`, `/api/v1/emails`, `/api/v1/run/<job>`), authenticated with API tokens created in Settings → Integrations. Only a hash of each token is stored.
@@ -19,7 +32,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Wizarr webhook (`/webhook/wizarr`): someone accepting an invite gets the welcome email right away and is added to Users with their email.
 - RSS feed of the newsletter archive at `/public/newsletters.rss`.
 
- - 2026-12-20
+## [1.4.0] - 2026-12-20
 
 ### Added
 - Jellyfin and Emby support (Settings → Media server). Recently added (digests), new-episode alerts for followed shows, the user list, now playing, poster proxying and health checks come straight from Jellyfin/Emby.
@@ -29,7 +42,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Watch stats, recaps, inactivity warnings and personal digests need watch history, which only Tautulli (Plex) provides today.
 - Jellyfin/Emby users' email addresses come from Jellyseerr or the Users page.
 
- - 2026-12-20
+## [1.3.0] - 2026-12-20
 
 ### Added
 - Bounce handling. A permanent SMTP rejection (550/551/553/554) marks the address as bounced, and MediaMailer stops emailing it until you fix or retry it on the Users page. Optionally reads bounce reports (DSNs) from the sending mailbox over IMAP every 30 minutes.
@@ -39,7 +52,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Personal digests (per digest). Each user's digest puts what they watch most first and adds "New from shows you watch", based on Tautulli history.
 - Overview shows bounced addresses and held emails, with a "Send now" button for held mail.
 
- - 2026-12-20
+## [1.2.0] - 2026-12-20
 
 ### Added
 - Setup wizard: five steps (mail server, Plex, Tautulli, Seerr, send a sample) with a Test button on each. New installs land on it after creating the admin account; it's also under Settings → Setup guide.
@@ -49,7 +62,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - Push URLs are encrypted at rest like other secrets.
 - Seerr "public address" setting for links in emails.
 
- - 2026-12-20
+## [1.1.0] - 2026-12-20
 
 ### Changed
 - New look: OLED black with an amber accent taken from the logo.
@@ -60,7 +73,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ### Fixed
 - Progress-bar styles no longer leak into the Emails page preview header.
 
- - 2026-12-20
+## [1.0.0] - 2026-12-20
 
 First public release, renamed from PlexMailer to MediaMailer.
 

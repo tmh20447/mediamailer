@@ -15,6 +15,11 @@
   <WebUI>http://[IP]:[PORT:8484]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/tmh20447/mediamailer/main/templates/mediamailer.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/tmh20447/mediamailer/main/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/tmh20447/mediamailer/main/docs/screenshots/overview.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/tmh20447/mediamailer/main/docs/screenshots/server.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/tmh20447/mediamailer/main/docs/screenshots/emails.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/tmh20447/mediamailer/main/docs/screenshots/digests.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/tmh20447/mediamailer/main/docs/screenshots/branding.png</Screenshot>
   <ExtraParams/>
   <PostArgs/>
   <CPUset/>
