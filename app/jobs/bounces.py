@@ -36,6 +36,16 @@ def parse_dsn(raw: bytes) -> list[tuple[str, str]]:
     return list(dict.fromkeys(found))
 
 
+def is_bounce_report(raw: bytes) -> bool:
+    """A delivery status notification, not ordinary mail that happens to be unread."""
+    msg = email.message_from_bytes(raw)
+    sender = (msg.get("From") or "").lower()
+    if "mailer-daemon" in sender or "postmaster" in sender:
+        return True
+    return msg.get_content_type() == "multipart/report" or any(
+        part.get_content_type() == "message/delivery-status" for part in msg.walk())
+
+
 def run(cfg: dict) -> int:
     bc = cfg.get("bounces") or {}
     if not bc.get("imap_enabled") or not bc.get("imap_host"):
@@ -52,15 +62,19 @@ def run(cfg: dict) -> int:
             box.login(bc.get("imap_user") or cfg["smtp"].get("username", ""),
                       bc.get("imap_password") or cfg["smtp"].get("password", ""))
             box.select(bc.get("imap_folder") or "INBOX")
-            _, data = box.search(None, '(UNSEEN OR FROM "MAILER-DAEMON" FROM "postmaster")')
-            for num in (data[0] or b"").split():
-                _, parts = box.fetch(num, "(RFC822)")
+            # Search unread mail and filter here: servers differ in how FROM searches match.
+            # PEEK keeps ordinary mail unread; only bounce reports get marked as read.
+            _, data = box.search(None, "UNSEEN")
+            for num in (data[0] or b"").split()[-200:]:
+                _, parts = box.fetch(num, "(BODY.PEEK[])")
                 raw = parts[0][1] if parts and isinstance(parts[0], tuple) else b""
-                for addr, reason in parse_dsn(raw):
+                found = parse_dsn(raw) if is_bounce_report(raw) else []
+                for addr, reason in found:
                     db.bounce_add(addr, reason)
                     db.applog("warn", f"Bounce report: {addr} ({reason})")
                     marked += 1
-                box.store(num, "+FLAGS", "\\Seen")
+                if found:
+                    box.store(num, "+FLAGS", "\\Seen")
     except Exception as e:  # noqa: BLE001
         db.applog("warn", f"Bounce mailbox check failed: {e}")
     return marked

@@ -8,9 +8,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Branding section in Settings: upload your own logo and choose it for emails, for the app's sidebar, or both. The app shows the MediaMailer icon until you pick one.
 - Screenshots in the README and the Unraid template.
 - `bounces` job for the REST API (`/api/v1/run/bounces`).
+- Server page: Libraries and Users panels now work with Jellyfin and Emby, not just Tautulli.
 - End-to-end test bench (`tests/e2e/up.sh`): spins up Mailpit, ntfy, Mosquitto, GreenMail and Jellyfin in Docker and checks every integration against them.
 
 ### Changed
+- Wizarr: works with what Wizarr actually sends. Add an Apprise agent in Wizarr with `json://<mediamailer>:8484/webhook/wizarr`; Wizarr only sends the username, so MediaMailer finds the new user in Plex/Tautulli over the next half hour and sends the welcome email then. Discord- and ntfy-style posts work too.
+- IMAP bounce checking reads unread mail without marking it read, and only marks actual bounce reports. This also fixes servers whose FROM search is case-sensitive, where bounces were missed.
 - IMAP bounce checking now verifies the server's TLS certificate. Tick "self-signed certificate" for servers that use one.
 - The stylesheet URL now carries the version, so browsers pick up a new look right after an update instead of showing a cached one.
 - Favicon uses the MediaMailer icon.
