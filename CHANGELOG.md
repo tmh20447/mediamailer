@@ -18,6 +18,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Request accountability and "forgotten" reminders match Seerr requests by Jellyfin/Emby item id as well as Plex rating key, and count an episode play toward its show.
 - Seerr users are matched by Jellyfin username as well as Plex username.
 
+## [1.6.2] - 2026-12-20
+
+### Changed
+- Image now runs on Python 3.14 (was 3.12).
+- CI uses actions/checkout v7 and the latest Docker actions.
+
 ## [1.6.1] - 2026-12-20
 
 ### Added
