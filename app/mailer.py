@@ -55,8 +55,8 @@ def enrich_theme(theme: dict | None) -> dict:
     accent_text = accent adjusted for contrast against the card background;
     accent_fg   = black/white text for use ON accent-colored backgrounds."""
     t = dict(theme or {})
-    accent = t.get("accent") or "#e5a00d"
-    card = t.get("card_bg") or "#1f1f1f"
+    accent = t.get("accent") or "#6366f1"
+    card = t.get("card_bg") or "#1f2937"
     lc = _luma(card)
     at = accent
     for _ in range(30):
@@ -64,7 +64,7 @@ def enrich_theme(theme: dict | None) -> dict:
             break
         at = _mix(at, "#ffffff" if lc < 128 else "#000000", 0.16)
     t["accent_text"] = at
-    t["accent_fg"] = "#141414" if _luma(accent) >= 140 else "#ffffff"
+    t["accent_fg"] = "#111827" if _luma(accent) >= 140 else "#ffffff"
     t.setdefault("header_align", "left")
     return t
 
@@ -72,6 +72,7 @@ def enrich_theme(theme: dict | None) -> dict:
 def render(template_name: str, **ctx) -> str:
     if "theme" in ctx:
         ctx["theme"] = enrich_theme(ctx["theme"])
+    ctx.setdefault("_tpl", template_name)
     return env.get_template(template_name).render(**ctx)
 
 
@@ -96,7 +97,7 @@ def resolve_inline_images(cfg: dict, html: str) -> str:
                 import hashlib
                 with open(path, "rb") as f:
                     data = f.read()
-                pid = "plexmailer/assets/" + hashlib.sha1(key.encode()).hexdigest()[:16]
+                pid = "mediamailer/assets/" + hashlib.sha1(key.encode()).hexdigest()[:16]
                 url = cl.upload(data, pid)
                 if url:
                     db.poster_set(key, url)

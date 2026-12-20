@@ -10,11 +10,11 @@
   .em-group:first-child { margin-top: 2px; }
   .em-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; color: var(--text); font-size: 13px; border: 1px solid transparent; }
   .em-item:hover { background: rgba(255,255,255,.04); text-decoration: none; }
-  .em-item.active { background: rgba(229,160,13,.10); border-color: rgba(229,160,13,.35); }
+  .em-item.active { background: rgba(99,102,241,.10); border-color: rgba(99,102,241,.35); }
   .em-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4b5060; }
   .em-dot.on { background: var(--green); box-shadow: 0 0 0 3px rgba(52,211,153,.15); }
   .em-dot.manual { background: transparent; border: 1.5px solid #6b7080; }
-  .em-item .tag { margin-left: auto; font-size: 10px; color: var(--accent2); border: 1px solid rgba(229,160,13,.35); border-radius: 999px; padding: 0 6px; }
+  .em-item .tag { margin-left: auto; font-size: 10px; color: var(--accent2); border: 1px solid rgba(99,102,241,.35); border-radius: 999px; padding: 0 6px; }
   .em-head { display: flex; align-items: flex-start; gap: 12px; }
   .em-head h2 { margin: 0 0 4px; font-size: 18px; }
   .em-head .desc { color: var(--muted); font-size: 12.5px; margin: 0; }
@@ -30,7 +30,7 @@
   .em-preview .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
   .em-subject { font-size: 13px; background: rgba(0,0,0,.35); border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; margin-bottom: 10px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .em-subject span { color: var(--muted); margin-right: 6px; }
-  .em-frame { width: 100%; height: calc(100vh - 210px); min-height: 520px; border: 1px solid var(--border); border-radius: 12px; background: #141414; }
+  .em-frame { width: 100%; height: calc(100vh - 210px); min-height: 520px; border: 1px solid var(--border); border-radius: 12px; background: #111827; }
   .savebar { position: sticky; bottom: 14px; z-index: 5; background: var(--panel); backdrop-filter: blur(12px); border: 1px solid var(--border2); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
   .dirty-dot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .dirty .dirty-dot { display: inline-block; }
@@ -90,7 +90,7 @@
       <div class="grid">
         <div><label>Accent color</label>
           <div class="color-row">
-            <input type="color" id="s-accent" value="{{ style.accent or theme.accent or '#e5a00d' }}">
+            <input type="color" id="s-accent" value="{{ style.accent or theme.accent or '#6366f1' }}">
             <label class="check" style="margin:0;font-size:12.5px;"><input type="checkbox" id="s-accent-on" {{ 'checked' if style.accent }}> override</label>
           </div></div>
         <div><label>Header text</label>
@@ -124,12 +124,12 @@
       <span style="flex:1"></span>
       <button class="btn secondary small" onclick="if(confirm('Reset all text and look for this email to the defaults?')) action('/emails/reset/{{ eid }}', null, this)">Reset all</button>
     </div>
-    <p class="muted" style="font-size:12px;margin:10px 4px 30px;">Saved on the server in <code>/config/config.json</code> (Tower appdata) — it stays put across restarts, updates and browsers.</p>
+    <p class="muted" style="font-size:12px;margin:10px 4px 30px;">Saved on the server in <code>/config/config.json</code> (your appdata folder) — it stays put across restarts, updates and browsers.</p>
   </div>
 
   <!-- 3. live preview -->
   <div class="em-preview">
-    <div class="bar"><strong style="font-size:13px;">Live preview</strong><span class="muted" style="font-size:12px;">sample data · updates as you type</span></div>
+    <div class="bar"><strong style="font-size:13px;">Live preview</strong><span class="muted" style="font-size:12px;">sample data · updates as you type</span><span style="flex:1"></span><a class="btn secondary small" target="_blank" href="/emails/view/{{ eid }}">Open full size</a></div>
     <div class="em-subject"><span>Subject</span><b id="pv-subject">…</b></div>
     <iframe id="pv" class="em-frame" title="Email preview"></iframe>
   </div>

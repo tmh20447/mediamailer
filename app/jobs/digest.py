@@ -39,7 +39,7 @@ def poster_resolver(cfg: dict, t: Tautulli):
         try:
             r = httpx.get(t.image_url(thumb), timeout=25)
             r.raise_for_status()
-            url = cl.upload(r.content, f"plexmailer/{key}")
+            url = cl.upload(r.content, f"mediamailer/{key}")
             if url:
                 db.poster_set("cl:" + key, url)
                 return url

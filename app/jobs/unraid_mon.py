@@ -13,7 +13,7 @@ def _admin_alert(cfg: dict, headline: str, detail: str, ok: bool):
         theme=emailmeta.theme_for(cfg, "admin_alert"),
         headline=headline, detail=detail, recovered=ok,
         checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        footer_note="Unraid monitor from PlexMailer.")
+        footer_note="Unraid monitor from MediaMailer.")
     for email in cfg["admin"]["admin_emails"]:
         mailer.send(cfg, "admin", email, f"[Unraid] {headline}", html)
 

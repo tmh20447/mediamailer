@@ -6,7 +6,7 @@ so the editor can preview unsaved changes by passing a modified cfg copy.
 """
 from datetime import datetime
 
-from . import emailmeta, mailer
+from . import emailmeta, mailer, posters
 
 NAME = "Alex"
 
@@ -36,13 +36,18 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
         media_title = "Dune: Part Two (2024)"
         headline = T("request", f"{code}_headline", media_title=media_title)
         subject = emailmeta.request_subject(cfg, code, headline=headline, media_title=media_title)
+        info = posters.details(cfg, "movie", 693134)   # Dune: Part Two
         html = mailer.render(
             "request.html", server_name=sn, theme=theme, headline=headline,
-            media_title=media_title, status_label=headline,
-            badge_color=emailmeta.BADGE.get(code, "#e5a00d"),
+            media_title=media_title, status_label=headline, year="2024",
+            badge_color=emailmeta.BADGE.get(code, "#6366f1"),
             message=T("request", f"{code}_message", media_title=media_title, headline=headline),
-            poster=None,
-            footer_note="You're receiving this because you made a request on our request site.")
+            poster=posters.cdn(cfg, info.get("poster", ""), "poster"),
+            backdrop=posters.cdn(cfg, info.get("backdrop", ""), "backdrop"),
+            media_url="https://requests.example.com/movie/693134", requested_by="Alex",
+            extra=[{"name": "Requested", "value": "Nov 7, 2026"}],
+            action_label="Watch on Plex" if code == "MEDIA_AVAILABLE" else "View request",
+            footer_note="You're receiving this because you made a request on Plex.")
         return subject, html
 
     if eid in ("welcome", "goodbye"):
@@ -136,7 +141,7 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
                        "footer": "Totals — approved: 41, available: 38, all-time: 52"},
                       {"title": "Uptime (last 7 days)", "headers": ["Service", "Uptime", "Outages"],
                        "rows": [{"cols": ["public", "99.94%", "1"]}, {"cols": ["Plex", "100.00%", "0"]}]}],
-            footer_note="Admin report from PlexMailer.")
+            footer_note="Admin report from MediaMailer.")
         return subject, html
 
     if eid == "admin_alert":
@@ -146,7 +151,7 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
             "admin_alert.html", server_name=sn, theme=theme, headline=headline,
             detail="Plex did not respond to a health check.", recovered=False,
             checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            footer_note="Admin alert from PlexMailer.")
+            footer_note="Admin alert from MediaMailer.")
         return subject, html
 
     raise KeyError(eid)

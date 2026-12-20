@@ -11,7 +11,7 @@ from . import config
 
 REQUEST_STATUSES = [
     ("MEDIA_PENDING", "Pending", "Request received",
-     "Your request is pending approval.", "#e5a00d"),
+     "Your request is pending approval.", "#eab308"),
     ("MEDIA_APPROVED", "Approved", "Request approved!",
      "Your request was approved and is being processed.", "#4caf50"),
     ("MEDIA_AUTO_APPROVED", "Auto-approved", "Request approved!",
@@ -234,7 +234,7 @@ def values_for(cfg: dict) -> dict:
 # =========================================================================
 # v2: one editor per individual email
 #
-# Every email PlexMailer can send is its own catalog entry (service down,
+# Every email MediaMailer can send is its own catalog entry (service down,
 # service back up, request approved, request available, ...). Each entry
 # picks the text fields it owns from the KINDS registry above and can carry
 # its own look (accent, banner image, call-to-action button, footer) stored

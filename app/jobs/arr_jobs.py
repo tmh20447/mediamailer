@@ -85,9 +85,11 @@ def failed_check(cfg: dict) -> dict:
         return {"problems": len(problems), "new": 0}
 
     server_name = cfg.get("server_name", "Plex")
-    detail = "<br>".join(
-        f"<strong>{p['source']}</strong>: {p['title']} — {p['status']}"
-        + (f"<br><span style='color:#888'>{p['detail']}</span>" if p['detail'] else "")
+    # build the HTML list as Markup so Jinja's autoescape keeps the tags but still escapes titles
+    from markupsafe import Markup
+    detail = Markup("<br>").join(
+        Markup("<strong>{}</strong>: {} &mdash; {}").format(p['source'], p['title'], p['status'])
+        + (Markup("<br><span style='color:#9ca3af'>{}</span>").format(p['detail']) if p['detail'] else Markup(""))
         for p in fresh[:15])
     html = mailer.render(
         "admin_alert.html", server_name=server_name,
@@ -95,7 +97,7 @@ def failed_check(cfg: dict) -> dict:
         headline=f"{len(fresh)} download problem{'s' if len(fresh) != 1 else ''} ⚠️",
         detail=detail, recovered=False,
         checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        footer_note="Download queue alert from PlexMailer.")
+        footer_note="Download queue alert from MediaMailer.")
     for email in cfg["admin"]["admin_emails"]:
         mailer.send(cfg, "admin", email,
                     f"[{server_name}] Download problems ({len(fresh)})", html)

@@ -5,7 +5,7 @@ Point Overseerr at:  Settings -> Notifications -> Webhook
   JSON payload: use the default template (this app reads notification_type,
   subject, message, image, and the request/requestedBy fields).
 """
-from .. import db, emailmeta, mailer, userdir
+from .. import db, emailmeta, mailer, posters, userdir
 
 
 def handle_webhook(cfg: dict, payload: dict) -> dict:
@@ -21,7 +21,7 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
 
     media_title = payload.get("subject") or "Your request"
     poster = payload.get("image")
-    badge = emailmeta.BADGE.get(ntype, "#e5a00d")
+    badge = emailmeta.BADGE.get(ntype, "#6366f1")
     headline = emailmeta.text(cfg, "request", f"{ntype}_headline",
                               media_title=media_title)
     # A customized message overrides whatever Overseerr sent; otherwise prefer
@@ -53,17 +53,31 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
         return {"error": "no requester email"}
 
     server_name = cfg.get("server_name", "Plex")
+    media = payload.get("media") or {}
+    mtype, tmdb = media.get("media_type") or "movie", media.get("tmdbId")
+    info = posters.details(cfg, mtype, tmdb) if tmdb else {}
+    poster = posters.cdn(cfg, poster or info.get("poster", ""), "poster")
+    backdrop = posters.cdn(cfg, info.get("backdrop", ""), "backdrop")
+    seerr_url = (cfg["overseerr"].get("public_url") or cfg["overseerr"].get("url") or "").rstrip("/")
+    media_url = f"{seerr_url}/{'movie' if mtype == 'movie' else 'tv'}/{tmdb}" if tmdb else ""
+    extra = [x for x in (payload.get("extra") or []) if isinstance(x, dict) and x.get("name") and x.get("value")]
     html = mailer.render(
         "request.html",
         server_name=server_name,
         theme=emailmeta.theme_for(cfg, f"request_{ntype}"),
         headline=headline,
         media_title=media_title,
+        year=info.get("year", ""),
         status_label=headline,
         badge_color=badge,
         message=message,
         poster=poster,
-        footer_note="You're receiving this because you made a request on Overseerr.",
+        backdrop=backdrop,
+        media_url=media_url,
+        requested_by=username or "",
+        extra=extra,
+        action_label="Watch on Plex" if ntype == "MEDIA_AVAILABLE" else "View request",
+        footer_note=f"You're receiving this because you made a request on {cfg.get('server_name') or 'Plex'}.",
     )
     bcc = cfg["admin"]["admin_emails"] if cfg["requests"].get("bcc_admin") else None
     subject = emailmeta.request_subject(cfg, ntype, headline=headline, media_title=media_title)
@@ -74,7 +88,7 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
 def forward(cfg: dict, payload: dict) -> None:
     """Relay the raw Seerr webhook to another receiver (e.g. Home Assistant).
 
-    Seerr/Overseerr only supports one webhook URL, so PlexMailer takes it and
+    Seerr/Overseerr only supports one webhook URL, so MediaMailer takes it and
     passes every event on unchanged. Runs in a thread so a slow or dead
     receiver never delays the email.
     """

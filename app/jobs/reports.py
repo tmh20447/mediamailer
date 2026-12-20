@@ -300,7 +300,7 @@ def run(cfg: dict, force: bool = False) -> dict:
         report_title=emailmeta.text(cfg, "report", "title"),
         generated=datetime.now().strftime("%B %d, %Y"),
         sections=sections,
-        footer_note="Admin report from PlexMailer.")
+        footer_note="Admin report from MediaMailer.")
     subject = emailmeta.text(cfg, "report", "subject")
     sent = 0
     for email in cfg["admin"]["admin_emails"]:

@@ -1,15 +1,15 @@
-<p align="center"><img src="icon.png" width="96" alt="PlexMailer icon"></p>
+<p align="center"><img src="icon.png" width="96" alt="MediaMailer icon"></p>
 
-# PlexMailer
+# MediaMailer
 
 Email newsletters and notifications for your Plex server and the apps around it, sent through your own SMTP account and managed from a web UI.
 
-> PlexMailer is an independent project and is not affiliated with or endorsed by Plex Inc.
+> MediaMailer is an independent project and is not affiliated with or endorsed by Plex Inc.
 
 ## What it sends
 
 - **Recently-added digests**: a scheduled newsletter of new movies, shows and books, with posters. Past issues are kept in a browsable archive.
-- **Request updates**: tells users when something they requested in Overseerr/Jellyseerr is available.
+- **Request updates**: tells users when something they requested in Overseerr/Jellyseerr/Seerr is available.
 - **New-episode alerts**: for shows a user follows.
 - **"Forgotten" reminders**: titles in your library a user started or might like but never finished.
 - **New books**: from Audiobookshelf, Kavita or a Readarr-compatible book manager.
@@ -17,11 +17,13 @@ Email newsletters and notifications for your Plex server and the apps around it,
 - **Wrapped**: a yearly watch summary per user.
 - **Admin alerts**: service outages, health checks and (on Unraid) array/disk problems.
 
+It also has a **Server page**: live Plex streams (with a stop button), the request queue (approve/decline), upcoming releases, download queues, library sizes and array space.
+
 Every email type can be switched on or off, previewed and scheduled from the UI. Users get a preferences link to choose what they receive.
 
 ## Integrations
 
-Plex · Tautulli · Overseerr / Jellyseerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Cloudinary (optional image hosting) · Unraid
+Plex · Tautulli · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Cloudinary (optional image hosting) · Unraid
 
 Only Plex and SMTP are required. Tautulli is strongly recommended because watch history comes from it.
 
@@ -29,9 +31,11 @@ Only Plex and SMTP are required. Tautulli is strongly recommended because watch 
 
 ### Unraid
 
+Search for **MediaMailer** in the Apps tab (Community Applications). Or add it by hand:
+
 1. In the Docker tab, click **Add Container** and set **Template** to the URL below, or save it into `/boot/config/plugins/dockerMan/templates-user/`:
    ```
-   https://raw.githubusercontent.com/tmh20447/plexmailer/main/plexmailer-unraid-template.xml
+   https://raw.githubusercontent.com/tmh20447/mediamailer/main/templates/mediamailer.xml
    ```
 2. Check the port, appdata path and timezone, then click **Apply**.
 3. Open the WebUI.
@@ -40,9 +44,9 @@ Only Plex and SMTP are required. Tautulli is strongly recommended because watch 
 
 ```yaml
 services:
-  plexmailer:
-    image: ghcr.io/tmh20447/plexmailer:latest
-    container_name: plexmailer
+  mediamailer:
+    image: ghcr.io/tmh20447/mediamailer:latest
+    container_name: mediamailer
     restart: unless-stopped
     ports:
       - "8484:8484"
@@ -55,10 +59,10 @@ services:
 ### docker run
 
 ```bash
-docker run -d --name plexmailer --restart unless-stopped \
+docker run -d --name mediamailer --restart unless-stopped \
   -p 8484:8484 -e TZ=America/New_York \
-  -v /path/to/plexmailer:/config \
-  ghcr.io/tmh20447/plexmailer:latest
+  -v /path/to/mediamailer:/config \
+  ghcr.io/tmh20447/mediamailer:latest
 ```
 
 ## First run
@@ -76,8 +80,8 @@ All settings, the admin account, the database and the newsletter archive live in
 | `TZ` | `UTC` | Timezone for schedules |
 | `CONFIG_DIR` | `/config` | Where settings and data are stored |
 | `UNRAID_STATE_DIR` | `/unraid` | Unraid state mount for array/disk alerts (mount `/var/local/emhttp` read-only) |
-| `PM_PROXY_SECRET` | *(empty)* | Turns on single sign-on via Authentik. See below |
-| `PM_TRUSTED_PROXIES` | `172.17.0.1/32` | Proxy IPs/CIDRs allowed to sign users in by header |
+| `MM_PROXY_SECRET` | *(empty)* | Turns on single sign-on via Authentik. See below |
+| `MM_TRUSTED_PROXIES` | `172.17.0.1/32` | Proxy IPs/CIDRs allowed to sign users in by header |
 
 | Path | Purpose |
 |---|---|
@@ -90,29 +94,49 @@ Set **Archive domain** in Settings to a public hostname (for example `newsletter
 
 ### Single sign-on with Authentik (optional)
 
-If the admin UI sits behind Authentik's forward auth, PlexMailer can accept Authentik's login instead of its own:
+If the admin UI sits behind Authentik's forward auth, MediaMailer can accept Authentik's login instead of its own:
 
-1. Set `PM_PROXY_SECRET` to a long random value.
-2. Have your reverse proxy add the header `X-PlexMailer-Proxy: <that value>` along with Authentik's `X-authentik-username`.
-3. Set `PM_TRUSTED_PROXIES` to the IP your proxy connects from.
+1. Set `MM_PROXY_SECRET` to a long random value.
+2. Have your reverse proxy add the header `X-MediaMailer-Proxy: <that value>` along with Authentik's `X-authentik-username`.
+3. Set `MM_TRUSTED_PROXIES` to the IP your proxy connects from.
 
-A header login is only accepted when the secret matches **and** the request comes from a trusted proxy IP. The Authentik username must match the PlexMailer admin username.
+A header login is only accepted when the secret matches **and** the request comes from a trusted proxy IP. The Authentik username must match the MediaMailer admin username.
+
+### Request webhooks
+
+In Overseerr/Jellyseerr/Seerr, add a webhook notification pointing at `http://<server-ip>:8484/webhook/overseerr` and put the **Webhook secret** from MediaMailer's settings in the Authorization header. Without a secret, MediaMailer only accepts webhooks from private (LAN/Docker) addresses.
 
 ## Security notes
 
 - Keep port 8484 on your LAN. Expose only the archive hostname publicly, if you want one.
 - Passwords and API keys are stored in `/config/config.json`. Protect and back up that folder like any other app's appdata.
 
+## Versions and updates
+
+Releases are listed on the [Releases page](https://github.com/tmh20447/mediamailer/releases) and in [CHANGELOG.md](CHANGELOG.md). Image tags:
+
+| Tag | What it is |
+|---|---|
+| `latest` | Newest release (recommended) |
+| `1.2.3`, `1.2` | A specific release |
+| `edge` | Latest commit on `main`, may be unstable |
+
+The running version is shown next to the logo in the web UI and at `/health`.
+
+## Coming from PlexMailer
+
+MediaMailer is the same app, renamed. Point the container at your existing appdata folder and everything carries over. The old `PM_PROXY_SECRET` / `PM_TRUSTED_PROXIES` variables and the `X-PlexMailer-Proxy` header still work.
+
 ## Building from source
 
 ```bash
-git clone https://github.com/tmh20447/plexmailer.git
-cd plexmailer
-docker build -t plexmailer .
+git clone https://github.com/tmh20447/mediamailer.git
+cd mediamailer
+docker build -t mediamailer .
 ```
 
-Images for `linux/amd64` and `linux/arm64` are built by GitHub Actions on every push to `main` and published to `ghcr.io/tmh20447/plexmailer`.
+Images for `linux/amd64` and `linux/arm64` are built by GitHub Actions and published to `ghcr.io/tmh20447/mediamailer`. Pushing a `vX.Y.Z` tag builds the release image and creates the GitHub release.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).

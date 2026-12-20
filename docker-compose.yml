@@ -1,15 +1,15 @@
 services:
-  plexmailer:
-    image: ghcr.io/tmh20447/plexmailer:latest
-    container_name: plexmailer
+  mediamailer:
+    image: ghcr.io/tmh20447/mediamailer:latest
+    container_name: mediamailer
     restart: unless-stopped
     ports:
       - "8484:8484"
     environment:
       - TZ=America/New_York
       # Optional single sign-on through Authentik (see README):
-      # - PM_PROXY_SECRET=change-me
-      # - PM_TRUSTED_PROXIES=172.17.0.1/32
+      # - MM_PROXY_SECRET=change-me
+      # - MM_TRUSTED_PROXIES=172.17.0.1/32
     volumes:
       - ./config:/config
       # Optional, Unraid only: array/disk health alerts

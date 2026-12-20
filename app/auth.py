@@ -182,17 +182,17 @@ def prefs_username(token: str) -> str | None:
 # Trusted only when ALL hold: request comes from the NPM source address,
 # carries the shared proxy secret NPM injects, and has X-authentik-username.
 def _proxy_secret() -> str:
-    s = os.environ.get("PM_PROXY_SECRET", "")
+    s = os.environ.get("MM_PROXY_SECRET") or os.environ.get("PM_PROXY_SECRET", "")
     if not s:
         try:
-            with open("/config/.proxy_secret") as f:
+            with open(os.path.join(os.environ.get("CONFIG_DIR", "/config"), ".proxy_secret")) as f:
                 s = f.read().strip()
         except OSError:
             s = ""
     return s
 
 _TRUSTED_NETS = []
-for _n in os.environ.get("PM_TRUSTED_PROXIES", "172.17.0.1/32").split(","):
+for _n in (os.environ.get("MM_TRUSTED_PROXIES") or os.environ.get("PM_TRUSTED_PROXIES") or "172.17.0.1/32").split(","):
     _n = _n.strip()
     if _n:
         try:
@@ -204,7 +204,10 @@ def _authentik_user(request) -> str | None:
     secret = _proxy_secret()
     if not secret or request.client is None:
         return None
-    if not hmac.compare_digest(request.headers.get("x-plexmailer-proxy", ""), secret):
+    # X-MediaMailer-Proxy; X-PlexMailer-Proxy still accepted from older proxy configs
+    sent = (request.headers.get("x-mediamailer-proxy")
+            or request.headers.get("x-plexmailer-proxy", ""))
+    if not hmac.compare_digest(sent, secret):
         return None
     user = request.headers.get("x-authentik-username", "").strip()
     if not user:
@@ -322,7 +325,7 @@ router = APIRouter()
 def setup_page(request: Request):
     if account_exists():
         return RedirectResponse("/login", status_code=303)
-    return templates.TemplateResponse("setup.html", {"request": request, "page": "setup", "error": None})
+    return templates.TemplateResponse(request, "setup.html", {"request": request, "page": "setup", "error": None})
 
 
 @router.post("/setup")
@@ -341,7 +344,7 @@ async def setup_submit(request: Request):
     elif password != confirm:
         error = "Passwords do not match."
     if error:
-        return templates.TemplateResponse("setup.html", {"request": request, "page": "setup", "error": error})
+        return templates.TemplateResponse(request, "setup.html", {"request": request, "page": "setup", "error": error})
     pw_hash, salt = hash_password(password)
     save_auth({"username": username, "pw_hash": pw_hash, "salt": salt,
                "totp_secret": None, "totp_enabled": False, "backup_codes": [],
@@ -357,14 +360,14 @@ def login_page(request: Request):
         return RedirectResponse("/setup", status_code=303)
     if current_user(request):
         return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse("login.html", {"request": request, "page": "login", "error": None, "stage": "password"})
+    return templates.TemplateResponse(request, "login.html", {"request": request, "page": "login", "error": None, "stage": "password"})
 
 
 @router.post("/login")
 async def login_submit(request: Request):
     ip = request.client.host if request.client else "?"
     if too_many_failures(ip):
-        return templates.TemplateResponse("login.html", {
+        return templates.TemplateResponse(request, "login.html", {
             "request": request, "page": "login", "stage": "password",
             "error": "Too many failed attempts — wait 5 minutes."})
     form = await request.form()
@@ -374,7 +377,7 @@ async def login_submit(request: Request):
     if (username != auth.get("username")
             or not verify_password(password, auth.get("pw_hash", ""), auth.get("salt", ""))):
         record_failure(ip)
-        return templates.TemplateResponse("login.html", {
+        return templates.TemplateResponse(request, "login.html", {
             "request": request, "page": "login", "stage": "password",
             "error": "Invalid username or password."})
     if auth.get("totp_enabled"):
@@ -392,7 +395,7 @@ async def login_submit(request: Request):
 def twofa_page(request: Request):
     if not _unsign(request.cookies.get(PENDING_COOKIE), PENDING_MAX_AGE):
         return RedirectResponse("/login", status_code=303)
-    return templates.TemplateResponse("login.html", {"request": request, "page": "login", "error": None, "stage": "2fa"})
+    return templates.TemplateResponse(request, "login.html", {"request": request, "page": "login", "error": None, "stage": "2fa"})
 
 
 @router.post("/login/2fa")
@@ -402,7 +405,7 @@ async def twofa_submit(request: Request):
     if not username:
         return RedirectResponse("/login", status_code=303)
     if too_many_failures(ip):
-        return templates.TemplateResponse("login.html", {
+        return templates.TemplateResponse(request, "login.html", {
             "request": request, "page": "login", "stage": "2fa",
             "error": "Too many failed attempts — wait 5 minutes."})
     form = await request.form()
@@ -411,7 +414,7 @@ async def twofa_submit(request: Request):
     ok = verify_totp(auth.get("totp_secret") or "", code) or use_backup_code(auth, code)
     if not ok:
         record_failure(ip)
-        return templates.TemplateResponse("login.html", {
+        return templates.TemplateResponse(request, "login.html", {
             "request": request, "page": "login", "stage": "2fa",
             "error": "Invalid code."})
     resp = RedirectResponse("/", status_code=303)
@@ -430,7 +433,7 @@ def logout():
 @router.get("/security", response_class=HTMLResponse)
 def security_page(request: Request):
     auth = load_auth() or {}
-    return templates.TemplateResponse("security.html", {
+    return templates.TemplateResponse(request, "security.html", {
         "request": request, "page": "security",
         "totp_enabled": auth.get("totp_enabled", False),
         "backup_count": len(auth.get("backup_codes", [])),
@@ -444,9 +447,9 @@ def twofa_start(request: Request):
     secret = new_totp_secret()
     auth["totp_pending_secret"] = secret
     save_auth(auth)
-    otpauth = (f"otpauth://totp/PlexMailer:{auth.get('username', 'admin')}"
-               f"?secret={secret}&issuer=PlexMailer")
-    return templates.TemplateResponse("security.html", {
+    otpauth = (f"otpauth://totp/MediaMailer:{auth.get('username', 'admin')}"
+               f"?secret={secret}&issuer=MediaMailer")
+    return templates.TemplateResponse(request, "security.html", {
         "request": request, "page": "security",
         "totp_enabled": False, "backup_count": 0,
         "username": auth.get("username", ""),
@@ -461,9 +464,9 @@ async def twofa_confirm(request: Request):
     auth = load_auth() or {}
     secret = auth.get("totp_pending_secret")
     if not secret or not verify_totp(secret, code):
-        otpauth = (f"otpauth://totp/PlexMailer:{auth.get('username', 'admin')}"
-                   f"?secret={secret}&issuer=PlexMailer") if secret else None
-        return templates.TemplateResponse("security.html", {
+        otpauth = (f"otpauth://totp/MediaMailer:{auth.get('username', 'admin')}"
+                   f"?secret={secret}&issuer=MediaMailer") if secret else None
+        return templates.TemplateResponse(request, "security.html", {
             "request": request, "page": "security",
             "totp_enabled": False, "backup_count": 0,
             "username": auth.get("username", ""),
@@ -474,7 +477,7 @@ async def twofa_confirm(request: Request):
     auth.update(totp_secret=secret, totp_enabled=True,
                 backup_codes=hashes, totp_pending_secret=None)
     save_auth(auth)
-    return templates.TemplateResponse("security.html", {
+    return templates.TemplateResponse(request, "security.html", {
         "request": request, "page": "security",
         "totp_enabled": True, "backup_count": len(codes),
         "username": auth.get("username", ""),
@@ -489,7 +492,7 @@ async def twofa_disable(request: Request):
     auth = load_auth() or {}
     ok = verify_totp(auth.get("totp_secret") or "", code) or use_backup_code(auth, code)
     if not ok:
-        return templates.TemplateResponse("security.html", {
+        return templates.TemplateResponse(request, "security.html", {
             "request": request, "page": "security",
             "totp_enabled": True, "backup_count": len(auth.get("backup_codes", [])),
             "username": auth.get("username", ""),
@@ -518,7 +521,7 @@ async def change_password(request: Request):
         pw_hash, salt = hash_password(new)
         auth.update(pw_hash=pw_hash, salt=salt)
         save_auth(auth)
-    return templates.TemplateResponse("security.html", {
+    return templates.TemplateResponse(request, "security.html", {
         "request": request, "page": "security",
         "totp_enabled": auth.get("totp_enabled", False),
         "backup_count": len(auth.get("backup_codes", [])),

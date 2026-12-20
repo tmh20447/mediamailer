@@ -1,6 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
   <div class="card">
+    <h2>Preview an email <span class="hint">sample data, current theme</span></h2>
+    <div class="actions" style="margin-top:0">
+      <select id="pv-pick" style="max-width:340px">
+        {% set ns = namespace(g='') %}
+        {% for e in email_catalog %}
+          {% if e.group != ns.g %}{% if ns.g %}</optgroup>{% endif %}<optgroup label="{{ e.group }}">{% set ns.g = e.group %}{% endif %}
+          <option value="{{ e.id }}">{{ e.label }}</option>
+        {% endfor %}{% if ns.g %}</optgroup>{% endif %}
+      </select>
+      <button class="btn small" onclick="window.open('/emails/view/' + document.getElementById('pv-pick').value, '_blank')">Preview</button>
+      <button class="btn secondary small" onclick="action('/emails/test/' + document.getElementById('pv-pick').value, {}, this)">Send me a test</button>
+      <a class="btn secondary small" href="#" onclick="location.href='/emails?e=' + document.getElementById('pv-pick').value; return false;">Edit</a>
+    </div>
+  </div>
+
+  <div class="card">
     <h2>Status <span class="hint">live checks run from the Settings page test buttons</span></h2>
     <div class="status-row">
       <div class="status-box"><div class="name">SMTP</div>

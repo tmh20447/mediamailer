@@ -80,7 +80,7 @@ DEFAULTS = {
     "app": {
         "base_url": "",           # external URL of this app (optional, for links)
         "archive_domain": "",     # e.g. newsletters.example.com — public-only host
-        "timezone": os.environ.get("TZ", "UTC"),
+        "timezone": os.environ.get("TZ", "America/New_York"),
     },
     "smtp": {
         "host": "",
@@ -165,11 +165,11 @@ DEFAULTS = {
         "api_secret": "",
     },
     "email_theme": {
-        "accent": "#e5a00d",
+        "accent": "#6366f1",
         "header_title": "",       # empty = server name
         "footer_text": "",
-        "bg": "#141414",
-        "card_bg": "#1f1f1f",
+        "bg": "#111827",
+        "card_bg": "#1f2937",
         "logo_image": "",         # filename in /config/images, embedded inline
         "header_align": "left",   # left | center | right
     },
@@ -239,7 +239,7 @@ DEFAULTS = {
     "status_monitor": {
         "enabled": False,
         "external_url": "",       # e.g. https://plex.example.com  (Cloudflare-fronted)
-        "external_name": "My Plex",
+        "external_name": "Plex",
         "fails_before_notice": 2,
         "check_interval_min": 2,
         "notify_users": True,
@@ -265,7 +265,7 @@ DEFAULTS = {
         "enabled": False,
         "check_interval_min": 30,
         "watchlist_autofollow": False,   # sync server owner's Plex watchlist shows
-        "watchlist_user": "",            # which PlexMailer user receives those emails
+        "watchlist_user": "",            # which MediaMailer user receives those emails
     },
     "unraid_mon": {
         "parity_enabled": False,

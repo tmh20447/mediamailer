@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PlexMailer</title>
+  <title>MediaMailer</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <nav class="nav">
-    <span class="brand">✉️ PlexMailer</span>
+    <a class="brand" href="/" style="text-decoration:none">{% if cfg is defined and cfg.email_theme and cfg.email_theme.logo_image %}<img src="/media/{{ cfg.email_theme.logo_image }}" alt="">{% endif %}<span>MediaMailer</span></a>{% if version is defined %}<small class="muted" style="margin-left:6px;font-size:11px">v{{ version }}</small>{% endif %}
     <a class="link {{ 'active' if page == 'dashboard' }}" href="/">Dashboard</a>
+    <a class="link {{ 'active' if page == 'server' }}" href="/server">Server</a>
     <a class="link {{ 'active' if page == 'digests' }}" href="/digests">Digests</a>
     <a class="link {{ 'active' if page == 'emails' }}" href="/emails">Emails</a>
     <a class="link {{ 'active' if page == 'settings' }}" href="/settings">Settings</a>

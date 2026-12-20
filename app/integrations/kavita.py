@@ -3,7 +3,7 @@
 Kavita does not accept its API key directly on normal endpoints.  The key is
 exchanged for a short-lived JWT first:
 
-    POST /api/Plugin/authenticate?apiKey=<key>&pluginName=PlexMailer
+    POST /api/Plugin/authenticate?apiKey=<key>&pluginName=MediaMailer
         -> {"token": "...", "username": "...", "apiKey": "..."}
 
 and every later call sends `Authorization: Bearer <token>`.  The JWT is cached
@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-PLUGIN_NAME = "PlexMailer"
+PLUGIN_NAME = "MediaMailer"
 
 
 class Kavita:

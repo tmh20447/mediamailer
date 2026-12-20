@@ -1,0 +1,9 @@
+<CommunityApplications>
+  <Profile>
+**MediaMailer**: email newsletters and notifications for your Plex server and the apps around it (Tautulli, Overseerr/Jellyseerr/Seerr, Sonarr/Radarr, Audiobookshelf, Kavita and more), sent through your own SMTP and managed from a web UI.
+
+For help, bug reports and feature requests, open an issue on GitHub: https://github.com/tmh20447/mediamailer/issues
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/tmh20447/mediamailer/main/icon.png</Icon>
+  <WebPage>https://github.com/tmh20447/mediamailer</WebPage>
+</CommunityApplications>

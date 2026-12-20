@@ -2,13 +2,13 @@
 {% block content %}
   <h2 style="margin:0 0 14px;color:#fff;">{{ title_text }}</h2>
   <p style="color:{{ theme.accent_text }};font-weight:bold;font-size:16px;margin:0 0 4px;">{{ item_title }}</p>
-  <p style="color:#888;font-size:12.5px;margin:0 0 14px;">
+  <p style="color:#9ca3af;font-size:12.5px;margin:0 0 14px;">
     {% if media_type %}{{ media_type }}{% endif %}
     {%- if waiting_days %} &middot; waiting {{ waiting_days }} days{% endif %}
   </p>
   <p>{{ intro | nl2br }}</p>
   {% if prefs_url and prefs_url != '#' %}
-    <p style="margin-top:18px;font-size:12.5px;color:#888;">
+    <p style="margin-top:18px;font-size:12.5px;color:#9ca3af;">
       Not interested in these nudges? <a href="{{ prefs_url }}" style="color:{{ theme.accent_text }};">Manage your email preferences</a>.
     </p>
   {% endif %}

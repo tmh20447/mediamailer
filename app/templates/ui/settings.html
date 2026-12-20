@@ -11,7 +11,7 @@
         <div style="align-self:end;">
           <button type="button" class="btn secondary small" onclick="action('/action/detect-server-name', null, this)">Auto-detect from Plex</button>
         </div>
-        <div><label>PlexMailer public URL (for links in emails & the archive)</label>
+        <div><label>MediaMailer public URL (for links in emails & the archive)</label>
           <input type="text" name="app_base_url" value="{{ cfg.app.base_url }}" placeholder="https://mailer.yourdomain.com or http://192.168.1.10:8484"></div>
         <div><label>Public newsletter domain (archive-only host)</label>
           <input type="text" name="app_archive_domain" value="{{ cfg.app.archive_domain }}" placeholder="newsletters.example.com"></div>
@@ -57,7 +57,7 @@
           <button type="button" class="btn secondary small" onclick="testConn('tautulli', {url:'tautulli_url', api_key:'tautulli_api_key'}, this)">Test</button>
         </div>
         <div class="conn-card">
-          <h3>Seerr <span class="hint">SeerrNG / Overseerr — requests, user emails</span></h3>
+          <h3>Seerr <span class="hint">Overseerr / Jellyseerr / Seerr — requests, user emails</span></h3>
           <div class="row"><label>URL</label><input type="text" id="overseerr_url" name="overseerr_url" value="{{ cfg.overseerr.url }}" placeholder="http://192.168.1.10:5055"></div>
           <div class="row"><label>API key {{ '(saved)' if cfg.overseerr.api_key }}</label><input type="password" id="overseerr_api_key" name="overseerr_api_key" placeholder="{{ 'leave blank to keep' if cfg.overseerr.api_key else 'Settings → General' }}"></div>
           <button type="button" class="btn secondary small" onclick="testConn('overseerr', {url:'overseerr_url', api_key:'overseerr_api_key'}, this)">Test</button>
@@ -264,7 +264,7 @@
             <option value="right" {{ 'selected' if cfg.email_theme.header_align == 'right' }}>Right</option>
           </select></div>
         <script>
-          const PRESETS = {gold:['#e5a00d','#141414','#1f1f1f'], blue:['#4f8ef7','#0a1020','#131b30'],
+          const PRESETS = {gold:['#6366f1','#141414','#1f1f1f'], blue:['#4f8ef7','#0a1020','#131b30'],
             crimson:['#e34d5c','#160a0d','#241318'], emerald:['#2fbf8f','#0a1512','#12241d'],
             slate:['#9aa7c7','#101318','#1a1f28']};
           function applyPreset(p) { if (!PRESETS[p]) return;

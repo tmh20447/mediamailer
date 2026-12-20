@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PlexMailer — First-time setup</title>
+  <title>MediaMailer — First-time setup</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <div class="wrap" style="max-width:420px;margin-top:8vh;">
     <div class="card auth-card">
       <h2>Create your admin account</h2>
-      <p class="muted">This protects the PlexMailer web interface. You can enable two-factor auth right after.</p>
+      <p class="muted">This protects the MediaMailer web interface. You can enable two-factor auth right after.</p>
       {% if error %}<div class="flash" style="border-color:var(--red);color:var(--red);background:rgba(229,57,53,.12);">{{ error }}</div>{% endif %}
       <form method="post" action="/setup">
         <label>Username</label>

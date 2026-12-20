@@ -50,7 +50,7 @@ def emails_page(request: Request, e: str = ""):
         "value": emailmeta.effective(cfg, entry["kind"], f["key"]),
         "default": emailmeta.default_for(f),
     } for f in emailmeta.entry_fields(entry)]
-    return templates.TemplateResponse("emails.html", {
+    return templates.TemplateResponse(request, "emails.html", {
         "request": request, "page": "emails", "cfg": cfg,
         "groups": groups, "entry": entry, "eid": eid, "fields": fields,
         "enabled": emailmeta.is_enabled(cfg, eid),
@@ -122,3 +122,25 @@ async def emails_test(eid: str, request: Request):
     ok = mailer.send(cfg, "test", to, "[TEST] " + subject, html)
     return JSONResponse({"ok": ok, "message": f"Test sent to {to}." if ok
                          else "Send failed — check SMTP settings and Logs."})
+
+
+@router.get("/emails/view/{eid}", response_class=HTMLResponse)
+def emails_view(eid: str):
+    """Full-page preview of one email with sample data, as saved."""
+    if not emailmeta.catalog_entry(eid):
+        return HTMLResponse("<pre>Unknown email</pre>", status_code=404)
+    try:
+        subject, html = emailpreview.render_sample(config.load(), eid)
+    except Exception as ex:  # noqa: BLE001
+        return HTMLResponse(f"<pre style='color:#f87171'>Preview failed: {ex}</pre>")
+    html = html.replace('src="cid:', 'src="/media/')
+    bar = ("<div style=\"position:sticky;top:0;z-index:9;background:#1f2937;border-bottom:1px solid #374151;"
+           "color:#e5e7eb;font:13px Inter,system-ui,sans-serif;padding:10px 16px\">"
+           "<span style=\"color:#9ca3af\">Subject&nbsp;</span><b>" + subject.replace("<", "&lt;") + "</b></div>")
+    i = html.find("<body")
+    if i >= 0:
+        j = html.find(">", i)
+        html = html[: j + 1] + bar + html[j + 1:]
+    else:
+        html = bar + html
+    return HTMLResponse(html)

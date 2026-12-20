@@ -1,16 +1,20 @@
 FROM python:3.12-slim
 
-LABEL org.opencontainers.image.title="PlexMailer" \
+ARG APP_VERSION=dev
+
+LABEL org.opencontainers.image.title="MediaMailer" \
       org.opencontainers.image.description="Email newsletters and notifications for Plex and its companion apps" \
-      org.opencontainers.image.source="https://github.com/tmh20447/plexmailer" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.source="https://github.com/tmh20447/mediamailer" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${APP_VERSION}"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     CONFIG_DIR=/config \
-    TZ=UTC
+    TZ=UTC \
+    APP_VERSION=${APP_VERSION}
 
-WORKDIR /opt/plexmailer
+WORKDIR /opt/mediamailer
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app

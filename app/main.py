@@ -1,8 +1,11 @@
-"""PlexMailer — unified email notifications for your Plex stack."""
+"""MediaMailer — unified email notifications for your Plex stack."""
+import hmac
+import ipaddress
 import json
 import os
 import secrets
 import smtplib
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 from fastapi import FastAPI, Request, UploadFile
@@ -11,7 +14,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, config, db, emailmeta, mailer, scheduler, userdir
+from . import __version__, auth, config, db, emailmeta, mailer, scheduler, userdir
 from .integrations import unraid
 from .integrations.arr import Arr
 from .integrations.audiobookshelf import Audiobookshelf
@@ -28,7 +31,14 @@ from .jobs import (arr_jobs, books as books_job, digest,
                    inactivity, reports, requests_notify, stats as stats_job,
                    status_monitor, welcome, wrapped)
 
-app = FastAPI(title="PlexMailer")
+@asynccontextmanager
+async def _lifespan(_app):
+    db.applog("info", f"MediaMailer {__version__} started")
+    scheduler.start()
+    yield
+
+
+app = FastAPI(title="MediaMailer", version=__version__, lifespan=_lifespan)
 app.add_middleware(auth.AuthMiddleware)
 BASE = os.path.dirname(__file__)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
@@ -37,16 +47,12 @@ templates.env.filters["ts"] = lambda t: datetime.fromtimestamp(t).strftime("%Y-%
 app.include_router(auth.router)
 from . import emails_ui  # noqa: E402  (per-email editor; registered before the legacy /emails page)
 app.include_router(emails_ui.router)
-
-
-@app.on_event("startup")
-def _startup():
-    db.applog("info", "PlexMailer started")
-    scheduler.start()
+from . import server_ui  # noqa: E402  (live Server page)
+app.include_router(server_ui.router)
 
 
 def ctx(request: Request, page: str, **extra):
-    return {"request": request, "page": page, "cfg": config.load(), **extra}
+    return {"request": request, "page": page, "cfg": config.load(), "version": __version__, **extra}
 
 
 # ---------- Pages ----------
@@ -55,25 +61,26 @@ def ctx(request: Request, page: str, **extra):
 def dashboard(request: Request):
     cfg = config.load()
     smtp_ok = bool(cfg["smtp"]["host"] and cfg["smtp"]["from_email"])
-    return templates.TemplateResponse("dashboard.html", ctx(
+    return templates.TemplateResponse(request, "dashboard.html", ctx(
         request, "dashboard",
         smtp_ok=smtp_ok,
         jobs=scheduler.jobs_summary(),
         emails=db.recent_emails(15),
         flagged=[r for r in db.all_inactivity() if r["flagged_for_removal"]],
         webhook_ts=db.kv_ts("webhook:overseerr"),
+        email_catalog=emailmeta.CATALOG,
     ))
 
 
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
-    return templates.TemplateResponse("settings.html", ctx(
+    return templates.TemplateResponse(request, "settings.html", ctx(
         request, "settings", saved=saved, images=mailer.list_images()))
 
 
 @app.get("/digests", response_class=HTMLResponse)
 def digests_page(request: Request, saved: int = 0):
-    return templates.TemplateResponse("digests.html", ctx(
+    return templates.TemplateResponse(request, "digests.html", ctx(
         request, "digests", saved=saved, images=mailer.list_images()))
 
 
@@ -121,7 +128,7 @@ def users_page(request: Request):
     cfg = config.load()
     users = userdir.get_users(cfg)
     inact = {r["username"]: r for r in db.all_inactivity()}
-    return templates.TemplateResponse("users.html", ctx(
+    return templates.TemplateResponse(request, "users.html", ctx(
         request, "users", users=users, inact=inact,
         human_ago=inactivity.human_ago,
     ))
@@ -130,7 +137,7 @@ def users_page(request: Request):
 @app.get("/follows", response_class=HTMLResponse)
 def follows_page(request: Request):
     cfg = config.load()
-    return templates.TemplateResponse("follows.html", ctx(
+    return templates.TemplateResponse(request, "follows.html", ctx(
         request, "follows",
         follows=db.follows_all(),
         users=[u for u in userdir.get_users(cfg)],
@@ -159,17 +166,17 @@ async def follows_remove(request: Request):
 
 @app.get("/archive", response_class=HTMLResponse)
 def archive_page(request: Request):
-    return templates.TemplateResponse("archive.html", ctx(
+    return templates.TemplateResponse(request, "archive.html", ctx(
         request, "archive", newsletters=db.newsletters_list()))
 
 
 @app.get("/public/newsletters", response_class=HTMLResponse)
 def public_newsletters(request: Request):
     cfg = config.load()
-    return templates.TemplateResponse("public_list.html", {
+    return templates.TemplateResponse(request, "public_list.html", {
         "request": request,
         "server_name": cfg.get("server_name", "Plex"),
-        "accent": cfg["email_theme"].get("accent", "#e5a00d"),
+        "accent": cfg["email_theme"].get("accent", "#6366f1"),
         "newsletters": db.newsletters_list(100),
     })
 
@@ -195,7 +202,7 @@ def prefs_page(request: Request, t: str = ""):
         return HTMLResponse("<pre>This preferences link is invalid or expired.</pre>", status_code=403)
     cfg = config.load()
     ov = cfg["user_overrides"].get(username, {})
-    return templates.TemplateResponse("prefs.html", {
+    return templates.TemplateResponse(request, "prefs.html", {
         "request": request, "username": username, "token": t,
         "server_name": cfg.get("server_name", "Plex"),
         "digest_optout": ov.get("digest_optout", False),
@@ -219,7 +226,7 @@ async def prefs_save(request: Request):
     ov["inactivity_optout"] = form.get("inactivity_optout") == "on"
     config.save(cfg)
     db.applog("info", f"{username} updated email preferences via self-serve link")
-    return templates.TemplateResponse("prefs.html", {
+    return templates.TemplateResponse(request, "prefs.html", {
         "request": request, "username": username, "token": t,
         "server_name": cfg.get("server_name", "Plex"),
         "digest_optout": ov["digest_optout"],
@@ -245,7 +252,7 @@ def backup_export():
     from fastapi.responses import Response
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     return Response(buf.read(), media_type="application/zip",
-                    headers={"Content-Disposition": f"attachment; filename=plexmailer-backup-{stamp}.zip"})
+                    headers={"Content-Disposition": f"attachment; filename=mediamailer-backup-{stamp}.zip"})
 
 
 @app.post("/backup/restore")
@@ -257,7 +264,7 @@ async def backup_restore(file: UploadFile):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             names = set(z.namelist())
             if "config.json" not in names:
-                return JSONResponse({"ok": False, "message": "Not a PlexMailer backup (config.json missing)."})
+                return JSONResponse({"ok": False, "message": "Not a MediaMailer backup (config.json missing)."})
             for name in ("config.json", "auth.json"):
                 if name in names:
                     content = z.read(name)
@@ -273,7 +280,7 @@ async def backup_restore(file: UploadFile):
 
 @app.get("/logs", response_class=HTMLResponse)
 def logs_page(request: Request):
-    return templates.TemplateResponse("logs.html", ctx(
+    return templates.TemplateResponse(request, "logs.html", ctx(
         request, "logs", emails=db.recent_emails(200), logs=db.recent_logs(200)))
 
 
@@ -285,7 +292,7 @@ def stats_page(request: Request, months: int = 0, days: int = 0):
     days = days or int(st.get("leaderboard_days") or 30)
     limit = int(st.get("list_limit") or 25)
     configured = bool(cfg["tautulli"]["url"] and cfg["tautulli"]["api_key"])
-    return templates.TemplateResponse("stats.html", ctx(
+    return templates.TemplateResponse(request, "stats.html", ctx(
         request, "stats",
         configured=configured,
         months=months, days=days,
@@ -372,7 +379,7 @@ def preview_inactivity():
 @app.get("/emails", response_class=HTMLResponse)
 def emails_page(request: Request, saved: int = 0):
     cfg = config.load()
-    return templates.TemplateResponse("emails.html", ctx(
+    return templates.TemplateResponse(request, "emails.html", ctx(
         request, "emails", saved=saved,
         kinds=emailmeta.KINDS,
         values=emailmeta.values_for(cfg),
@@ -502,7 +509,7 @@ def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down
                      "rows": [{"cols": ["public", "99.94%", "1"]},
                               {"cols": ["Plex", "100.00%", "0"]}]},
                 ],
-                footer_note="Admin report from PlexMailer.")
+                footer_note="Admin report from MediaMailer.")
         elif kind == "admin_alert":
             html = mailer.render(
                 "admin_alert.html", server_name=sn, theme=theme,
@@ -510,7 +517,7 @@ def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down
                 detail="Plex did not respond to a health check.",
                 recovered=False,
                 checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                footer_note="Admin alert from PlexMailer.")
+                footer_note="Admin alert from MediaMailer.")
         else:
             return HTMLResponse("<pre>Unknown email type</pre>", status_code=404)
     except Exception as e:  # noqa: BLE001
@@ -615,9 +622,9 @@ async def save_settings(request: Request):
     stats_job.clear_cache()
 
     cfg["email_theme"].update(
-        accent=f("theme_accent") or "#e5a00d",
-        bg=f("theme_bg") or "#141414",
-        card_bg=f("theme_card_bg") or "#1f1f1f",
+        accent=f("theme_accent") or "#6366f1",
+        bg=f("theme_bg") or "#111827",
+        card_bg=f("theme_card_bg") or "#1f2937",
         header_title=f("theme_header_title"),
         header_align=f("theme_header_align", "left") or "left",
         footer_text=f("theme_footer_text"),
@@ -786,8 +793,8 @@ async def action_test_email(request: Request):
                          theme=cfg.get("email_theme", {}),
                          headline="Test email ✅", detail="If you can read this, SMTP is working.",
                          recovered=True, checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                         footer_note="Test message from PlexMailer.")
-    ok = mailer.send(cfg, "test", to, "PlexMailer test email", html)
+                         footer_note="Test message from MediaMailer.")
+    ok = mailer.send(cfg, "test", to, "MediaMailer test email", html)
     return JSONResponse({"ok": ok, "message": f"Test email sent to {to}." if ok
                          else "Send failed — check SMTP settings and the Logs page."})
 
@@ -1126,14 +1133,29 @@ async def unflag_user(request: Request):
 
 # ---------- Overseerr webhook ----------
 
+def _is_private(request: Request) -> bool:
+    try:
+        ip = ipaddress.ip_address(request.client.host if request.client else "")
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback
+
+
 @app.post("/webhook/overseerr")
 async def overseerr_webhook(request: Request):
     cfg = config.load()
     secret = cfg["overseerr"].get("webhook_secret")
     if secret:
-        auth_header = request.headers.get("authorization", "")
-        if secret not in auth_header and request.query_params.get("secret") != secret:
+        auth_header = request.headers.get("authorization", "").strip()
+        if auth_header.lower().startswith("bearer "):
+            auth_header = auth_header[7:].strip()
+        given = auth_header or request.query_params.get("secret", "")
+        if not hmac.compare_digest(given.encode(), secret.encode()):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
+    elif not _is_private(request):
+        # No secret set: only accept webhooks from the local network.
+        return JSONResponse({"error": "set a webhook secret to accept webhooks "
+                                      "from outside your network"}, status_code=401)
     try:
         payload = await request.json()
     except json.JSONDecodeError:
@@ -1146,4 +1168,4 @@ async def overseerr_webhook(request: Request):
 
 @app.get("/health")
 def healthcheck():
-    return {"status": "ok"}
+    return {"status": "ok", "version": __version__}

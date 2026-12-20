@@ -5,5 +5,7 @@ config
 **/*.bak*
 *.md
 docker-compose.yml
-plexmailer-unraid-template.xml
+templates
+ca_profile.xml
+CHANGELOG.md
 icon.png
