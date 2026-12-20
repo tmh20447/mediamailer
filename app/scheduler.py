@@ -112,6 +112,7 @@ def start():
 def jobs_summary():
     out = []
     for j in scheduler.get_jobs():
-        out.append({"id": j.id, "name": j.name,
+        out.append({"id": j.id, "name": j.name, "dt": j.next_run_time,
+                    "sends": isinstance(j.trigger, CronTrigger),
                     "next_run": j.next_run_time.strftime("%Y-%m-%d %H:%M") if j.next_run_time else "—"})
     return sorted(out, key=lambda x: x["next_run"])

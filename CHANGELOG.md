@@ -2,7 +2,18 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] - 2026-12-20
+## [1.1.0] - 2026-12-20
+
+### Changed
+- New look: OLED black with an amber accent taken from the logo.
+- Sidebar navigation grouped into Mail, Audience and System, collapsing to a top bar on phones.
+- New Overview page: the next scheduled send as a postmark-style hero with Preview and Send now, an outbox of upcoming sends, a delivery log, and a "Needs you" column (failed emails, waiting requests, flagged users, webhook setup).
+- Every page has a proper heading; buttons, tables, pills, toggles and inputs restyled.
+
+### Fixed
+- Progress-bar styles no longer leak into the Emails page preview header.
+
+ - 2026-12-20
 
 First public release, renamed from PlexMailer to MediaMailer.
 

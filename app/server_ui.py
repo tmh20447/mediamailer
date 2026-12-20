@@ -14,7 +14,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from . import config, db
+from . import __version__, auth, config, db
 from .integrations import unraid
 from .integrations.arr import Arr
 from .integrations.audiobookshelf import Audiobookshelf
@@ -72,7 +72,7 @@ def _seerr_call(cfg, method: str, path: str, **kw):
 def server_page(request: Request):
     cfg = config.load()
     return templates.TemplateResponse(request, "server.html", {
-        "request": request, "page": "server", "cfg": cfg,
+        "request": request, "version": __version__, "current_user": auth.current_user(request), "page": "server", "cfg": cfg,
         "seerr_url": (cfg.get("overseerr", {}).get("public_url") or cfg.get("overseerr", {}).get("url") or "").rstrip("/"),
     })
 

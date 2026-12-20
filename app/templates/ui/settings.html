@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="page-head"><div><h1>Settings</h1><p>Mail server, connections and the look of your emails.</p></div></div>
   {% if saved %}<div class="flash">Settings saved. Scheduler updated.</div>{% endif %}
   <form method="post" action="/settings/save">
 

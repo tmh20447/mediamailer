@@ -1,108 +1,148 @@
 {% extends "base.html" %}
+{% macro run_url(id) -%}
+{%- if id.startswith('digest_') -%}/action/run-digest/{{ id[7:] }}
+{%- elif id == 'arr_calendar' -%}/action/send-calendar
+{%- elif id == 'inactivity' -%}/action/run-inactivity
+{%- elif id == 'admin_report' -%}/action/run-report
+{%- elif id == 'wrapped' -%}/action/run-wrapped
+{%- elif id == 'forgotten' -%}/action/run-forgotten
+{%- endif -%}
+{%- endmacro %}
+{% macro preview_url(id) -%}
+{%- if id.startswith('digest_') -%}/preview/digest/{{ id[7:] }}
+{%- elif id == 'arr_calendar' -%}/emails/view/calendar
+{%- elif id == 'inactivity' -%}/emails/view/inactivity
+{%- elif id == 'admin_report' -%}/emails/view/report
+{%- elif id == 'wrapped' -%}/emails/view/wrapped
+{%- elif id == 'forgotten' -%}/emails/view/forgotten
+{%- endif -%}
+{%- endmacro %}
 {% block content %}
-  <div class="card">
-    <h2>Preview an email <span class="hint">sample data, current theme</span></h2>
-    <div class="actions" style="margin-top:0">
-      <select id="pv-pick" style="max-width:340px">
-        {% set ns = namespace(g='') %}
-        {% for e in email_catalog %}
-          {% if e.group != ns.g %}{% if ns.g %}</optgroup>{% endif %}<optgroup label="{{ e.group }}">{% set ns.g = e.group %}{% endif %}
-          <option value="{{ e.id }}">{{ e.label }}</option>
-        {% endfor %}{% if ns.g %}</optgroup>{% endif %}
-      </select>
-      <button class="btn small" onclick="window.open('/emails/view/' + document.getElementById('pv-pick').value, '_blank')">Preview</button>
-      <button class="btn secondary small" onclick="action('/emails/test/' + document.getElementById('pv-pick').value, {}, this)">Send me a test</button>
-      <a class="btn secondary small" href="#" onclick="location.href='/emails?e=' + document.getElementById('pv-pick').value; return false;">Edit</a>
-    </div>
+<div class="page-head">
+  <div><h1>Overview</h1><p>What's going out, what went out, and what needs you.</p></div>
+  <div class="actions" style="margin:0">
+    <button class="btn secondary" onclick="testEmail(this)">Send me a test</button>
+    <a class="btn" href="/digests">New digest</a>
   </div>
+</div>
 
-  <div class="card">
-    <h2>Status <span class="hint">live checks run from the Settings page test buttons</span></h2>
-    <div class="status-row">
-      <div class="status-box"><div class="name">SMTP</div>
-        {% if smtp_ok %}<span class="pill up">configured</span>{% else %}<span class="pill down">not set up</span>{% endif %}</div>
-      <div class="status-box"><div class="name">Digests</div>
-        <span class="pill {{ 'up' if cfg.digests | selectattr('enabled') | list else 'na' }}">{{ cfg.digests | selectattr('enabled') | list | length }} active</span></div>
-      <div class="status-box"><div class="name">Requests</div>
-        <span class="pill {{ 'up' if cfg.requests.enabled else 'na' }}">{{ 'on' if cfg.requests.enabled else 'off' }}</span></div>
-      <div class="status-box"><div class="name">Inactivity</div>
-        <span class="pill {{ 'up' if cfg.inactivity.enabled else 'na' }}">{{ 'on' if cfg.inactivity.enabled else 'off' }}</span></div>
-      <div class="status-box"><div class="name">Admin alerts</div>
-        <span class="pill {{ 'up' if cfg.admin.enabled else 'na' }}">{{ 'on' if cfg.admin.enabled else 'off' }}</span></div>
-    </div>
+{% if sends %}{% set n = sends[0] %}
+<section class="hero" aria-label="Next send">
+  <div class="stamp" aria-hidden="true"><span>{{ n.when.dow }} · {{ n.when.mon }}</span><b>{{ n.when.day }}</b><span>{{ n.when.time }}</span></div>
+  <div class="body">
+    <div class="eyebrow">Next out · {{ n.when.rel }}</div>
+    <h2>{{ n.name }}</h2>
+    <p class="muted" style="margin:0">{{ n.when.dow }} {{ n.when.mon }} {{ n.when.day }} at {{ n.when.time }}</p>
   </div>
-
-  <div class="card">
-    <h2>Scheduled jobs</h2>
-    {% if jobs %}
-      <table class="data">
-        <tr><th>Job</th><th>Next run</th></tr>
-        {% for j in jobs %}<tr><td>{{ j.name }}</td><td>{{ j.next_run }}</td></tr>{% endfor %}
-      </table>
-    {% else %}
-      <p class="muted">No jobs enabled yet — turn features on in <a href="/digests">Digests</a> and <a href="/settings">Settings</a>.</p>
-    {% endif %}
-    <div class="actions">
-      {% for d in cfg.digests %}
-      <button class="btn secondary small" onclick="action('/action/run-digest/{{ d.id }}', null, this)">Send "{{ d.name }}" now</button>
-      {% endfor %}
-      <button class="btn secondary small" onclick="action('/action/run-inactivity', null, this)">Run inactivity check</button>
-      <button class="btn secondary small" onclick="action('/action/run-health', null, this)">Run health check</button>
-      <button class="btn secondary small" onclick="action('/action/run-status', null, this)">Check public status</button>
-      <button class="btn secondary small" onclick="action('/action/run-report', null, this)">Send admin report now</button>
-      <button class="btn secondary small" onclick="action('/action/send-calendar', null, this)">Send release calendar now</button>
-      <button class="btn secondary small" onclick="if(confirm('Send a personal recap to EVERY user with an email — continue?')) action('/action/run-wrapped', null, this)">Send recaps now</button>
-      <button class="btn secondary small" onclick="action('/action/run-welcome', null, this)">Check for new users</button>
-      <a class="btn secondary small" href="/emails">Customize &amp; preview emails</a>
-    </div>
+  <div class="side-actions">
+    {% if preview_url(n.id) %}<a class="btn" href="{{ preview_url(n.id) }}" target="_blank">Preview</a>{% endif %}
+    {% if run_url(n.id) %}<button class="btn ghost" onclick="if(confirm('Send &quot;{{ n.name }}&quot; now?')) action('{{ run_url(n.id) }}', null, this)">Send now</button>{% endif %}
   </div>
+</section>
+{% else %}
+<section class="hero" aria-label="Nothing scheduled">
+  <div class="stamp" aria-hidden="true"><span>Outbox</span><b>0</b><span>scheduled</span></div>
+  <div class="body">
+    <div class="eyebrow">Nothing scheduled</div>
+    <h2>{% if smtp_ok %}Turn on an email to get started{% else %}Connect your mail server first{% endif %}</h2>
+    <p class="muted" style="margin:0">{% if smtp_ok %}Set up a digest or switch on request, welcome or inactivity emails.{% else %}MediaMailer needs SMTP before it can send anything.{% endif %}</p>
+  </div>
+  <div class="side-actions"><a class="btn" href="{{ '/digests' if smtp_ok else '/settings' }}">{{ 'Set up a digest' if smtp_ok else 'Open settings' }}</a></div>
+</section>
+{% endif %}
 
-  {% if flagged %}
-  <div class="card">
-    <h2>Flagged for removal <span class="hint">inactive past your removal threshold</span></h2>
-    <table class="data">
-      <tr><th>User</th><th>Warnings sent</th><th></th></tr>
-      {% for r in flagged %}
+{% if sends|length > 1 %}
+<div class="section-title" style="margin-top:0">Outbox</div>
+<div class="outbox">
+  {% for j in sends[1:9] %}
+  <div class="slip"><span class="when">{{ j.when.short }}</span><span class="what">{{ j.name }}</span><span class="meta">{{ j.when.rel }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="split">
+  <section class="main card" aria-label="Delivery log" style="margin:0">
+    <h2>Delivery log <a class="hint" href="/logs">All logs</a></h2>
+    {% if emails %}
+    <div class="tbl-wrap"><table class="data">
+      <thead><tr><th scope="col" style="width:18%">When</th><th scope="col" style="width:30%">Email</th><th scope="col" style="width:34%">To</th><th scope="col" style="width:18%">Status</th></tr></thead>
+      <tbody>
+      {% for e in emails %}
       <tr>
-        <td>{{ r.username }}</td><td>{{ r.warn_count }}</td>
-        <td style="display:flex;gap:8px;">
-          <form method="post" action="/users/unflag" style="margin:0">
-            <input type="hidden" name="username" value="{{ r.username }}">
-            <button class="btn small secondary">Unflag</button></form>
-          <button class="btn small secondary" onclick="if(confirm('Send the goodbye email to {{ r.username }}? (You still remove their Plex access yourself.)')) { const fd=new FormData(); fd.append('username','{{ r.username }}'); action('/action/send-goodbye', fd, this); }">Send goodbye</button>
-        </td>
+        <td class="muted tnum nowrap">{{ e.ts | tsshort }}</td>
+        <td title="{{ e.subject }}">{{ e.subject }}<div class="muted small">{{ e.kind }}</div></td>
+        <td>{{ e.recipient }}</td>
+        <td><span class="pill {{ 'up' if e.status == 'sent' else 'down' }}" {% if e.detail %}title="{{ e.detail }}"{% endif %}>{{ 'Delivered' if e.status == 'sent' else e.status|capitalize }}</span></td>
       </tr>
       {% endfor %}
-    </table>
-  </div>
-  {% endif %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="muted">Nothing sent yet. Use “Send me a test” to check your mail settings.</p>{% endif %}
+  </section>
 
-  <div class="card">
-    <h2>Recent emails</h2>
-    {% if emails %}
-      <table class="data">
-        <tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th></tr>
-        {% for e in emails %}
-        <tr>
-          <td class="muted">{{ e.ts | ts }}</td>
-          <td>{{ e.kind }}</td><td>{{ e.recipient }}</td><td>{{ e.subject }}</td>
-          <td><span class="pill {{ 'up' if e.status == 'sent' else 'down' }}">{{ e.status }}</span></td>
-        </tr>
-        {% endfor %}
-      </table>
-    {% else %}<p class="muted">No emails sent yet.</p>{% endif %}
-  </div>
-
-  <div class="card">
-    <h2>Overseerr webhook
-      {% if webhook_ts %}<span class="pill up">connected</span>{% else %}<span class="pill na">not set up</span>{% endif %}
-    </h2>
-    {% if webhook_ts %}
-    <p class="muted">Working — last event received {{ webhook_ts | ts }}. Request emails fire automatically when Overseerr sends approved/available/declined notifications.</p>
-    {% else %}
-    <p class="muted">In Overseerr → Settings → Notifications → Webhook, set the URL to
-      <code>http://&lt;unraid-ip&gt;:8484/webhook/overseerr</code> and enable the JSON payload (default template).
-      Enable the notification types you want, then hit "Test" — this card flips to "connected" when the first event arrives.</p>
+  <aside class="aside" aria-label="Needs you">
+    <h2 style="margin:0;font-size:15px;font-weight:600">Needs you</h2>
+    {% if failed %}
+    <div class="notice warn"><b>{{ failed|length }} email{{ 's' if failed|length != 1 }} failed this week</b><span>Latest: {{ failed[0].subject }} → {{ failed[0].recipient }}</span><a href="/logs" class="small">See why</a></div>
     {% endif %}
+    <div class="notice" id="req-notice" hidden><b id="req-count"></b><span id="req-age"></span><a href="/server" class="small">Review on Server</a></div>
+    {% for r in flagged %}
+    <div class="notice"><b>{{ r.username }} is flagged for removal</b><span>{{ r.warn_count }} warning{{ 's' if r.warn_count != 1 }} sent</span>
+      <div class="actions" style="margin-top:6px">
+        <form method="post" action="/users/unflag" style="margin:0"><input type="hidden" name="username" value="{{ r.username }}"><button class="btn small secondary">Unflag</button></form>
+        <button class="btn small secondary" onclick="if(confirm('Send the goodbye email to {{ r.username }}? (You still remove their Plex access yourself.)')) { const fd=new FormData(); fd.append('username','{{ r.username }}'); action('/action/send-goodbye', fd, this); }">Send goodbye</button>
+      </div>
+    </div>
+    {% endfor %}
+    {% if not webhook_ts and cfg.requests.enabled %}
+    <div class="notice"><b>Seerr webhook not connected</b><span>Point Seerr's webhook at <code>/webhook/overseerr</code> to get request emails.</span></div>
+    {% endif %}
+    {% if not failed and not flagged and (webhook_ts or not cfg.requests.enabled) %}
+    <div class="notice" id="all-clear"><b>All clear</b><span>Nothing waiting on you.</span></div>
+    {% endif %}
+    <div class="chips" aria-label="Connections" style="padding-top:6px">
+      {% for name, ok in conns %}<span class="chip {{ 'up' if ok else '' }}" title="{{ 'configured' if ok else 'not configured' }}">{{ name }}</span>{% endfor %}
+    </div>
+  </aside>
+</div>
+
+<details class="card" style="margin-top:22px">
+  <summary style="cursor:pointer;font-weight:600">Preview or send any email</summary>
+  <div class="actions">
+    <label for="pv-pick" class="sr-only" style="position:absolute;left:-9999px">Email</label>
+    <select id="pv-pick" style="max-width:340px">
+      {% set ns = namespace(g='') %}
+      {% for e in email_catalog %}
+        {% if e.group != ns.g %}{% if ns.g %}</optgroup>{% endif %}<optgroup label="{{ e.group }}">{% set ns.g = e.group %}{% endif %}
+        <option value="{{ e.id }}">{{ e.label }}</option>
+      {% endfor %}{% if ns.g %}</optgroup>{% endif %}
+    </select>
+    <button class="btn small" onclick="window.open('/emails/view/' + document.getElementById('pv-pick').value, '_blank')">Preview</button>
+    <button class="btn secondary small" onclick="action('/emails/test/' + document.getElementById('pv-pick').value, {}, this)">Send me a test</button>
+    <a class="btn secondary small" href="#" onclick="location.href='/emails?e=' + document.getElementById('pv-pick').value; return false;">Edit</a>
   </div>
+  <div class="actions">
+    {% for d in cfg.digests %}<button class="btn secondary small" onclick="action('/action/run-digest/{{ d.id }}', null, this)">Send “{{ d.name }}” now</button>{% endfor %}
+    <button class="btn secondary small" onclick="action('/action/run-inactivity', null, this)">Run inactivity check</button>
+    <button class="btn secondary small" onclick="action('/action/run-health', null, this)">Run health check</button>
+    <button class="btn secondary small" onclick="action('/action/run-status', null, this)">Check public status</button>
+    <button class="btn secondary small" onclick="action('/action/run-report', null, this)">Send admin report now</button>
+    <button class="btn secondary small" onclick="action('/action/send-calendar', null, this)">Send release calendar now</button>
+    <button class="btn secondary small" onclick="if(confirm('Send a personal recap to EVERY user with an email — continue?')) action('/action/run-wrapped', null, this)">Send recaps now</button>
+    <button class="btn secondary small" onclick="action('/action/run-welcome', null, this)">Check for new users</button>
+  </div>
+  {% if checks %}<p class="muted small" style="margin:14px 0 0">Background checks: {% for j in checks %}{{ j.name }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</details>
+
+<script>
+  // Pending request count from the Server page's panel API (doesn't block the page).
+  fetch('/api/server/requests').then(r => r.json()).then(d => {
+    const n = (d.pending || d.requests || []).length;
+    if (!d.configured || !n) return;
+    document.getElementById('req-count').textContent = n + ' request' + (n === 1 ? '' : 's') + ' waiting';
+    document.getElementById('req-age').textContent = 'Approve or decline them on the Server page';
+    document.getElementById('req-notice').hidden = false;
+    const ac = document.getElementById('all-clear'); if (ac) ac.hidden = true;
+  }).catch(() => {});
+</script>
 {% endblock %}

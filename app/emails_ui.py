@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, emailmeta, emailpreview, mailer, scheduler
+from . import __version__, auth, config, db, emailmeta, emailpreview, mailer, scheduler
 
 router = APIRouter()
 templates = Jinja2Templates(
@@ -51,7 +51,7 @@ def emails_page(request: Request, e: str = ""):
         "default": emailmeta.default_for(f),
     } for f in emailmeta.entry_fields(entry)]
     return templates.TemplateResponse(request, "emails.html", {
-        "request": request, "page": "emails", "cfg": cfg,
+        "request": request, "version": __version__, "current_user": auth.current_user(request), "page": "emails", "cfg": cfg,
         "groups": groups, "entry": entry, "eid": eid, "fields": fields,
         "enabled": emailmeta.is_enabled(cfg, eid),
         "style": emailmeta.style_for(cfg, eid),

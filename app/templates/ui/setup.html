@@ -7,11 +7,11 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <div class="wrap" style="max-width:420px;margin-top:8vh;">
+  <div class="wrap" style="max-width:440px;margin:8vh auto 0;">
     <div class="card auth-card">
       <h2>Create your admin account</h2>
       <p class="muted">This protects the MediaMailer web interface. You can enable two-factor auth right after.</p>
-      {% if error %}<div class="flash" style="border-color:var(--red);color:var(--red);background:rgba(229,57,53,.12);">{{ error }}</div>{% endif %}
+      {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
       <form method="post" action="/setup">
         <label>Username</label>
         <input type="text" name="username" autofocus autocomplete="username">

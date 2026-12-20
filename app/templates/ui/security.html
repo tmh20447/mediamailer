@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="page-head"><div><h1>Account</h1><p>Password, two-factor and sign-in.</p></div></div>
   <div class="card">
     <h2>Account <span class="hint">signed in as {{ username }}</span></h2>
-    {% if error %}<div class="flash" style="border-color:var(--red);color:var(--red);background:rgba(229,57,53,.12);">{{ error }}</div>{% endif %}
+    {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
     {% if pw_changed %}<div class="flash">Password changed.</div>{% endif %}
     <form method="post" action="/security/password">
       <div class="grid">

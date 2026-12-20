@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="page-head"><div><h1>Digests</h1><p>Scheduled newsletters of what's new on your server.</p></div></div>
   {% if saved %}<div class="flash">Digest saved. Scheduler updated.</div>{% endif %}
 
   {% for d in cfg.digests %}

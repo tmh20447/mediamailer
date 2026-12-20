@@ -7,10 +7,10 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <div class="wrap" style="max-width:380px;margin-top:10vh;">
+  <div class="wrap" style="max-width:400px;margin:10vh auto 0;">
     <div class="card auth-card">
-      <h2 style="text-align:center;">✉️ MediaMailer</h2>
-      {% if error %}<div class="flash" style="border-color:var(--red);color:var(--red);background:rgba(229,57,53,.12);">{{ error }}</div>{% endif %}
+      <h2 style="text-align:center;"><img src="/static/icon.png" alt="" style="width:36px;height:36px;border-radius:9px;display:block;margin:0 auto 10px">MediaMailer</h2>
+      {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
       {% if stage == 'password' %}
       <form method="post" action="/login">
         <label>Username</label>

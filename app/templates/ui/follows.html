@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="page-head"><div><h1>Follows</h1><p>Shows and authors your users follow for new-release emails.</p></div></div>
   <div class="card">
     <h2>Followed shows <span class="hint">email a user when a new episode of their show lands on the server</span></h2>
     {% if not cfg.follows.enabled %}

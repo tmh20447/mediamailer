@@ -43,6 +43,19 @@ app.add_middleware(auth.AuthMiddleware)
 BASE = os.path.dirname(__file__)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE, "templates", "ui"))
+def _tsshort(t):
+    if not t:
+        return "—"
+    d = datetime.fromtimestamp(t)
+    today = datetime.now().date()
+    if d.date() == today:
+        return "Today " + d.strftime("%H:%M")
+    if (today - d.date()).days == 1:
+        return "Yesterday " + d.strftime("%H:%M")
+    return d.strftime("%b %d %H:%M")
+
+
+templates.env.filters["tsshort"] = _tsshort
 templates.env.filters["ts"] = lambda t: datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S") if t else "—"
 app.include_router(auth.router)
 from . import emails_ui  # noqa: E402  (per-email editor; registered before the legacy /emails page)
@@ -52,20 +65,48 @@ app.include_router(server_ui.router)
 
 
 def ctx(request: Request, page: str, **extra):
-    return {"request": request, "page": page, "cfg": config.load(), "version": __version__, **extra}
+    return {"request": request, "page": page, "cfg": config.load(), "version": __version__,
+            "current_user": auth.current_user(request), **extra}
 
 
 # ---------- Pages ----------
+
+def _when(dt):
+    """Postmark-style parts for a job's next run."""
+    if not dt:
+        return None
+    now = datetime.now(dt.tzinfo)
+    secs = (dt - now).total_seconds()
+    if secs < 3600:
+        rel = f"in {max(1, int(secs // 60))} min"
+    elif secs < 86400 * 2:
+        rel = f"in {int(secs // 3600)} hours"
+    else:
+        rel = f"in {int(secs // 86400)} days"
+    return {"dow": dt.strftime("%a"), "mon": dt.strftime("%b"), "day": dt.day,
+            "time": dt.strftime("%H:%M"), "rel": rel, "short": dt.strftime("%a %d · %H:%M")}
+
 
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
     cfg = config.load()
     smtp_ok = bool(cfg["smtp"]["host"] and cfg["smtp"]["from_email"])
+    jobs = scheduler.jobs_summary()
+    sends = [dict(j, when=_when(j["dt"])) for j in jobs if j["sends"] and j["dt"]]
+    sends.sort(key=lambda j: j["dt"])
+    checks = [j for j in jobs if not j["sends"]]
+    emails = db.recent_emails(12)
+    week_ago = datetime.now().timestamp() - 7 * 86400
+    failed = [e for e in db.recent_emails(300) if e["status"] != "sent" and e["ts"] >= week_ago]
+    conns = [(name, bool(ok)) for name, ok in [
+        ("SMTP", smtp_ok), ("Plex", cfg["plex"].get("token")),
+        ("Tautulli", cfg["tautulli"].get("api_key")), ("Seerr", cfg["overseerr"].get("api_key")),
+        ("Sonarr", cfg["arr"].get("sonarr_api_key")), ("Radarr", cfg["arr"].get("radarr_api_key")),
+    ]]
     return templates.TemplateResponse(request, "dashboard.html", ctx(
         request, "dashboard",
-        smtp_ok=smtp_ok,
-        jobs=scheduler.jobs_summary(),
-        emails=db.recent_emails(15),
+        smtp_ok=smtp_ok, jobs=jobs, sends=sends, checks=checks,
+        emails=emails, failed=failed, conns=conns,
         flagged=[r for r in db.all_inactivity() if r["flagged_for_removal"]],
         webhook_ts=db.kv_ts("webhook:overseerr"),
         email_catalog=emailmeta.CATALOG,
