@@ -49,6 +49,15 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
                 requested_by = u["email"]
                 break
 
+    if not requested_by and username and payload.get("_source") == "ombi":
+        try:
+            from ..integrations import registry
+            o = registry.client(cfg, "ombi")
+            if o.configured:
+                requested_by = o.user_email_map().get(str(username).lower())
+        except Exception:  # noqa: BLE001
+            pass
+
     if not requested_by:
         db.applog("warn", f"Overseerr webhook {ntype} for '{media_title}': no requester email found")
         return {"error": "no requester email"}
@@ -64,8 +73,12 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
     info = posters.details(cfg, mtype, tmdb) if tmdb else {}
     poster = posters.cdn(cfg, poster or info.get("poster", ""), "poster")
     backdrop = posters.cdn(cfg, info.get("backdrop", ""), "backdrop")
-    seerr_url = (cfg["overseerr"].get("public_url") or cfg["overseerr"].get("url") or "").rstrip("/")
-    media_url = f"{seerr_url}/{'movie' if mtype == 'movie' else 'tv'}/{tmdb}" if tmdb else ""
+    if payload.get("_source") == "ombi":
+        ombi_url = ((cfg.get("ombi") or {}).get("url") or "").rstrip("/")
+        media_url = f"{ombi_url}/details/movie/{tmdb}" if tmdb and ombi_url and mtype == "movie" else ""
+    else:
+        seerr_url = (cfg["overseerr"].get("public_url") or cfg["overseerr"].get("url") or "").rstrip("/")
+        media_url = f"{seerr_url}/{'movie' if mtype == 'movie' else 'tv'}/{tmdb}" if tmdb else ""
     extra = [x for x in (payload.get("extra") or []) if isinstance(x, dict) and x.get("name") and x.get("value")]
     html = mailer.render(
         "request.html",
@@ -112,3 +125,35 @@ def forward(cfg: dict, payload: dict) -> None:
             db.applog("warn", f"Webhook relay failed: {e}")
 
     threading.Thread(target=_go, daemon=True).start()
+
+
+OMBI_TYPES = {"RequestAvailable": "MEDIA_AVAILABLE", "RequestApproved": "MEDIA_APPROVED",
+              "RequestDeclined": "MEDIA_DECLINED", "NewRequest": "MEDIA_PENDING",
+              "Test": "TEST_NOTIFICATION"}
+
+
+def from_ombi(payload: dict) -> dict:
+    """Ombi's webhook body (camelCase notification fields) in the Overseerr shape
+    handle_webhook reads, so both request apps share one email path."""
+    p = {str(k)[:1].lower() + str(k)[1:]: v for k, v in (payload or {}).items()}
+    ntype = OMBI_TYPES.get(str(p.get("notificationType") or ""), str(p.get("notificationType") or ""))
+    title = p.get("title") or "Your request"
+    year = str(p.get("year") or "").strip()
+    if year and year not in title:
+        title = f"{title} ({year})"
+    kind = str(p.get("type") or "").lower()
+    user = p.get("requestedUser") or p.get("userName") or ""
+    tmdb = p.get("providerId")
+    try:
+        tmdb = int(tmdb) if tmdb and kind in ("movie", "") else None
+    except (TypeError, ValueError):
+        tmdb = None
+    return {
+        "notification_type": ntype, "subject": title,
+        "message": p.get("denyReason") if ntype == "MEDIA_DECLINED" and p.get("denyReason") else None,
+        "image": p.get("posterImage") or None,
+        "media": {"media_type": "movie" if kind == "movie" else "tv", "tmdbId": tmdb},
+        "request": {"requestedBy_username": user},
+        "requestedBy": {"username": user},
+        "_source": "ombi",
+    }

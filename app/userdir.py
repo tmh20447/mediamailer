@@ -1,4 +1,4 @@
-"""Unified user directory: Tautulli or Jellyfin/Emby/Silo (+ watch history), Overseerr, Organizr and manual overrides."""
+"""Unified user directory: Tautulli or Jellyfin/Emby/Silo (+ watch history), Overseerr, Organizr, Authentik, Ombi and manual overrides."""
 from .integrations.organizr import Organizr
 from .integrations.overseerr import Overseerr
 from .integrations.tautulli import Tautulli
@@ -106,6 +106,31 @@ def get_users(cfg: dict) -> list[dict]:
                     if email and not rec["email"]:
                         rec["email"] = email
                         rec["email_source"] = "organizr"
+        except Exception:
+            pass
+
+    # Authentik and Ombi only fill in email addresses for users the media
+    # server already knows (matched by user name, case-insensitive), so an
+    # SSO account that never streams doesn't start getting newsletters.
+    from .integrations import registry
+    for key in ("authentik", "ombi"):
+        c = registry.client(cfg, key)
+        if not c.configured:
+            continue
+        try:
+            emap = {}
+            for u in c.users():
+                if u.get("email"):
+                    for k in (u.get("username"), u.get("name"), u.get("alias")):
+                        if k:
+                            emap.setdefault(str(k).lower(), u["email"])
+            for uname, rec in users.items():
+                email = emap.get(uname.lower()) or emap.get(str(rec.get("friendly_name") or "").lower())
+                if email:
+                    rec["sources"].append(key)
+                    if not rec["email"]:
+                        rec["email"] = email
+                        rec["email_source"] = key
         except Exception:
             pass
 

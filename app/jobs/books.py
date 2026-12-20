@@ -53,7 +53,8 @@ def _manager(cs: dict):
 
 
 def any_configured(cfg) -> bool:
-    return bool(clients(cfg))
+    from ..integrations import registry
+    return bool(clients(cfg)) or any(registry.client(cfg, k).configured for k in ("grimmory", "komga"))
 
 
 # ------------------------------------------------------------------- digest
@@ -98,6 +99,16 @@ def recently_added(cfg, days: int = 7, limit: int = 10) -> list[dict]:
                 })
         except Exception:
             pass
+
+    # Grimmory and Komga already return rows in this shape.
+    from ..integrations import registry
+    for key in ("grimmory", "komga"):
+        c = registry.client(cfg, key)
+        if c.configured:
+            try:
+                rows.extend(c.recently_added(days=days, limit=limit))
+            except Exception:
+                pass
 
     m, mod, name = _manager(cs)
     if m:

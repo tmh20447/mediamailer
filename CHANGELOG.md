@@ -5,6 +5,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- New integrations, each optional (Settings → Connections):
+  - **RomM**: "New games" digest section.
+  - **Grimmory** and **Komga**: new books and comics in the "New books" section.
+  - **Lidarr** and **Navidrome**: "New music" digest section.
+  - **Maintainerr**: "Leaving soon" digest section with each title's removal date.
+  - **Ombi**: request emails through `/webhook/ombi`, and user email addresses.
+  - **Authentik**: user email addresses, optionally limited to one group.
+  - **Uptime Kuma**: monitors from a status page become health checks (outage alerts, weekly uptime) plus a "now / last 24h" table in the weekly report.
 - Watch history for Jellyfin, Emby and Silo, so stats, Wrapped recaps, inactivity emails, personal digests and "forgotten" reminders work without Plex. Settings → Media server → Watch history:
   - **Playback Reporting**: the free Jellyfin plugin, built into Emby. Read through the media server's own URL and key; nothing else to set.
   - **Jellystat** (Jellyfin, or Emby with `IS_EMBY_API=true`): its URL and an API key.

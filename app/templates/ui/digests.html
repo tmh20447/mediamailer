@@ -58,6 +58,9 @@
         <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'server_stats')">+ Server stats</button>
         <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'library_totals')">+ Library totals</button>
         <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'books')">+ New books</button>
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'games')">+ New games</button>
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'music')">+ New music</button>
+        <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'leaving_soon')">+ Leaving soon</button>
         <button type="button" class="btn secondary small" onclick="addSection('{{ d.id }}', 'custom')">+ Custom text</button>
       </div>
 
@@ -114,7 +117,7 @@
       ['top_music','Most played artists'], ['top_users','Top users'],
       ['top_platforms','Top platforms'], ['most_concurrent','Peak concurrent streams'],
       ['other_stats','Other stats (requests + items added this week)']];
-    const TYPE_NAMES = {recently_added:'Recently added', server_stats:'Server stats', library_totals:'Library totals', books:'New books', custom:'Custom text'};
+    const TYPE_NAMES = {recently_added:'Recently added', server_stats:'Server stats', library_totals:'Library totals', books:'New books', games:'New games (RomM)', music:'New music (Lidarr / Navidrome)', leaving_soon:'Leaving soon (Maintainerr)', custom:'Custom text'};
 
     function sectionRow(did, s) {
       const div = document.createElement('div');
@@ -127,6 +130,9 @@
           [['all','Everything'],['movies','Movies only'],['tv','TV only'],['music','Music only']]
             .map(([v,l]) => `<option value="${v}" ${s.media===v?'selected':''}>${l}</option>`).join('') + '</select>' +
           `<label style="margin-top:8px;">Max items per group (0 = no limit)</label><input type="number" class="s-limit" min="0" value="${lim}" style="max-width:120px;">`;
+      } else if (['games','music','leaving_soon'].includes(s.type)) {
+        const xlim = (s.limit === undefined || s.limit === null) ? 10 : s.limit;
+        opts = `<label>Max items (0 = no limit)</label><input type="number" class="s-limit" min="0" value="${xlim}" style="max-width:120px;">`;
       } else if (s.type === 'books') {
         const blim = (s.limit === undefined || s.limit === null) ? 10 : s.limit;
         opts = `<label>Max books (0 = no limit)</label><input type="number" class="s-limit" min="0" value="${blim}" style="max-width:120px;">`;
@@ -152,7 +158,7 @@
     function addSection(did, type) {
       const defaults = {recently_added:{type,title:'Recently Added',media:'all',limit:10},
         server_stats:{type,title:'Server Stats',stats:['top_movies','top_tv','top_users']},
-        library_totals:{type,title:'Library Totals'}, books:{type,title:'New Books',limit:10}, custom:{type,title:'',html:''}};
+        library_totals:{type,title:'Library Totals'}, books:{type,title:'New Books',limit:10}, games:{type,title:'New Games',limit:10}, music:{type,title:'New Music',limit:10}, leaving_soon:{type,title:'Leaving Soon',limit:10}, custom:{type,title:'',html:''}};
       document.getElementById('sections-' + did).appendChild(sectionRow(did, defaults[type]));
     }
     function moveSec(btn, dir) {
@@ -165,7 +171,7 @@
       document.querySelectorAll('#sections-' + did + ' .section-block').forEach(b => {
         const s = { type: b.dataset.type, title: b.querySelector('.s-title').value };
         if (s.type === 'recently_added') { s.media = b.querySelector('.s-media').value; s.limit = parseInt(b.querySelector('.s-limit').value || '10', 10); }
-        if (s.type === 'books') s.limit = parseInt(b.querySelector('.s-limit').value || '10', 10);
+        if (['books','games','music','leaving_soon'].includes(s.type)) s.limit = parseInt(b.querySelector('.s-limit').value || '10', 10);
         if (s.type === 'server_stats') s.stats = [...b.querySelectorAll('.s-stat:checked')].map(c => c.value);
         if (s.type === 'custom') { s.html = b.querySelector('.s-html').value; s.image = b.querySelector('.s-image').value; }
         out.push(s);

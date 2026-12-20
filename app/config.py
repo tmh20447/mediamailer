@@ -40,6 +40,14 @@ SECRET_FIELDS = [
     ("bounces", "imap_password"),
     ("media_server", "api_key"),
     ("watch_history", "api_key"),
+    ("romm", "api_token"),
+    ("authentik", "api_token"),
+    ("ombi", "api_key"),
+    ("ombi", "webhook_secret"),
+    ("grimmory", "password"),
+    ("komga", "api_key"),
+    ("lidarr", "api_key"),
+    ("navidrome", "password"),
     ("webhooks_out", "secret"),
     ("mqtt", "password"),
     ("wizarr", "secret"),
@@ -238,6 +246,16 @@ DEFAULTS = {
     },
     # Where watch history (stats, recaps, inactivity, personal digests) comes from
     # when the media server isn't Plex+Tautulli.
+    # Apps around the server (see integrations/registry.py)
+    "romm": {"url": "", "api_token": ""},
+    "authentik": {"url": "", "api_token": "", "group": ""},
+    "ombi": {"url": "", "api_key": "", "webhook_secret": ""},
+    "grimmory": {"url": "", "username": "", "password": ""},
+    "komga": {"url": "", "api_key": ""},
+    "lidarr": {"url": "", "api_key": ""},
+    "navidrome": {"url": "", "username": "", "password": ""},
+    "maintainerr": {"url": "", "days": 14},
+    "uptime_kuma": {"url": "", "slug": ""},
     "watch_history": {
         "provider": "auto",       # auto | playback_reporting | jellystat | silo | none
         "url": "",                # Jellystat URL, or Silo's main URL (e.g. http://192.168.1.10:8090)

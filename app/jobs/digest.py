@@ -320,6 +320,63 @@ def _library_book_groups(cfg: dict, d: dict, limit: int = 10) -> list[dict]:
     return _group("Added to the library", entries, limit)
 
 
+def _extra_groups(cfg: dict, d: dict, kind: str, limit: int = 10) -> list[dict]:
+    """Digest groups for RomM (games), Lidarr/Navidrome (music) and Maintainerr
+    (leaving soon). Each source is optional and an error leaves it out."""
+    from ..integrations import registry
+    days = int(d.get("lookback_days", 7) or 7)
+    include_posters = d.get("include_posters", True)
+    want = max(limit * 3, 30) if limit else 30
+    if kind == "games":
+        c = registry.client(cfg, "romm")
+        if not c.configured:
+            return []
+        try:
+            rows = c.recently_added(days=days, limit=want)
+        except Exception:  # noqa: BLE001
+            return []
+        entries = [{"title": r["title"], "year": r["year"] or None,
+                    "subtitle": r["platform"] or "New game", "summary": r["summary"],
+                    "poster": r["cover"] if include_posters else None} for r in rows]
+        return _group("Added to the game library", entries, limit) if entries else []
+    if kind == "music":
+        rows = []
+        for key in ("lidarr", "navidrome"):
+            c = registry.client(cfg, key)
+            if c.configured:
+                try:
+                    rows.extend(c.recently_added(days=days, limit=want))
+                except Exception:  # noqa: BLE001
+                    pass
+        seen, entries = set(), []
+        for r in sorted(rows, key=lambda r: r["added"], reverse=True):
+            k = (r["title"].lower(), r["artist"].lower())
+            if k in seen:
+                continue  # both apps know the same album
+            seen.add(k)
+            entries.append({"title": r["title"], "year": r["year"] or None,
+                            "subtitle": r["artist"] or "New album", "summary": "",
+                            "poster": r["cover"] if include_posters and r["cover"] else None})
+        return _group("New albums", entries, limit) if entries else []
+    if kind == "leaving_soon":
+        c = registry.client(cfg, "maintainerr")
+        if not c.configured:
+            return []
+        try:
+            within = int((cfg.get("maintainerr") or {}).get("days") or 14)
+            rows = c.leaving_soon(within_days=within, limit=want)
+        except Exception:  # noqa: BLE001
+            return []
+        entries = []
+        for r in rows:
+            when = time.strftime("%b %-d", time.localtime(r["delete_at"]))
+            entries.append({"title": r["title"], "year": r["year"] or None,
+                            "subtitle": f"Leaving {when} · watch it before then",
+                            "summary": "", "poster": None})
+        return _group("Leaving the library soon", entries, limit) if entries else []
+    return []
+
+
 def build_sections(cfg: dict, d: dict) -> list[dict]:
     src = media.source(cfg)
     if not src.configured:
@@ -356,6 +413,17 @@ def build_sections(cfg: dict, d: dict) -> list[dict]:
             if groups:
                 sections.append({"type": "recently_added",
                                  "title": title or "New Books",
+                                 "groups": groups})
+        elif stype in ("games", "music", "leaving_soon"):
+            try:
+                xlimit = max(0, int(s.get("limit", 10)))
+            except (TypeError, ValueError):
+                xlimit = 10
+            groups = _extra_groups(cfg, d, stype, xlimit)
+            if groups:
+                default = {"games": "New Games", "music": "New Music",
+                           "leaving_soon": "Leaving Soon"}[stype]
+                sections.append({"type": "recently_added", "title": title or default,
                                  "groups": groups})
         elif stype == "library_totals" and t.configured:
             rows = _library_totals(t)

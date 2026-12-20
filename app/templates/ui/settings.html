@@ -274,6 +274,15 @@ rest_command:
           <div class="row"><label>API token {{ '(saved)' if cfg.organizr.api_key }}</label><input type="password" id="organizr_api_key" name="organizr_api_key" placeholder="{{ 'leave blank to keep' if cfg.organizr.api_key else 'Settings → System → API' }}"></div>
           <button type="button" class="btn secondary small" onclick="testConn('organizr', {url:'organizr_url', api_key:'organizr_api_key'}, this)">Test</button>
         </div>
+        {% for app in extra_apps %}{% set c = cfg[app.key] or {} %}
+        <div class="conn-card">
+          <h3>{{ app.label }} <span class="hint">{{ app.hint }}</span></h3>
+          {% for name, label, secret, ph in app.fields %}
+          <div class="row"><label>{{ label }}{% if secret and c[name] %} (saved){% endif %}</label>{% if secret %}<input type="password" id="{{ app.key }}_{{ name }}" name="{{ app.key }}_{{ name }}" placeholder="{{ 'leave blank to keep' if c[name] else ph }}">{% else %}<input type="text" id="{{ app.key }}_{{ name }}" name="{{ app.key }}_{{ name }}" value="{{ c[name] if c[name] is not none else '' }}" placeholder="{{ ph }}">{% endif %}</div>
+          {% endfor %}
+          <button type="button" class="btn secondary small" onclick="testConn('{{ app.key }}', { {% for name, label, secret, ph in app.fields %}{{ name }}:'{{ app.key }}_{{ name }}'{{ ',' if not loop.last }}{% endfor %} }, this)">Test</button>
+        </div>
+        {% endfor %}
         <div class="conn-card">
           <h3>Sonarr <span class="hint">TV calendar, download alerts</span></h3>
           <div class="row"><label>URL</label><input type="text" id="sonarr_url" name="sonarr_url" value="{{ cfg.arr.sonarr_url }}" placeholder="http://192.168.1.10:8989"></div>

@@ -38,7 +38,7 @@ Every email type can be switched on or off, previewed and scheduled from the UI.
 
 ## Integrations
 
-Plex · Jellyfin · Emby · Silo · Tautulli · Jellystat · Playback Reporting · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
+Plex · Jellyfin · Emby · Silo · Tautulli · Jellystat · Playback Reporting · RomM · Grimmory · Komga · Lidarr · Navidrome · Maintainerr · Ombi · Authentik · Uptime Kuma · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
 
 Only SMTP and a media server are required. On Plex, Tautulli is strongly recommended because watch history comes from it. On Jellyfin, Emby or Silo, digests, new-episode alerts and the Server page work directly, and watch history (stats, Wrapped recaps, inactivity, personal digests, "forgotten" reminders) comes from a Tautulli-like source:
 
@@ -50,6 +50,18 @@ Only SMTP and a media server are required. On Plex, Tautulli is strongly recomme
 | Silo | Silo's own playback history | Silo's main URL (port 8090) and an `sa_` API key with the `admin:monitor:read` scope |
 
 Silo is read through its Jellyfin-compatible listener (port 8096) for recently added, now playing and libraries, and through its own API for history and users. Silo accounts carry an email address, so users don't need Seerr or manual entries for email.
+
+**Apps around the server** (Settings → Connections, each optional):
+
+| App | What it adds |
+|---|---|
+| RomM | "New games" digest section. Needs a client API token with `roms.read`. |
+| Grimmory, Komga | New books and comics in the "New books" section. Grimmory signs in as a (read-only) Grimmory user; Komga uses an API key. |
+| Lidarr, Navidrome | "New music" digest section. Albums both apps know are listed once. |
+| Maintainerr | "Leaving soon" digest section: titles Maintainerr will delete within the next N days. Maintainerr has no API key, so keep it on your LAN. |
+| Ombi | Request emails, like Seerr: in Ombi → Settings → Notifications → Webhook, use `http://<mediamailer-host>:8484/webhook/ombi` (set the same Application Token in both if Ombi is outside your network). Also fills in user emails. |
+| Authentik | Fills in email addresses for media-server users with the same user name, optionally only members of one group. |
+| Uptime Kuma | Every monitor on a status page becomes a health check: outage alerts, and a "now / last 24h" table in the weekly report. |
 
 **Wizarr:** in Wizarr → Settings → Notifications, add an Apprise agent with the URL `json://<mediamailer-host>:8484/webhook/wizarr` (add `?-secret=<secret>` if you set one in MediaMailer) and tick "User joined". New users get the welcome email once they appear in Plex/Tautulli, usually within minutes.
 

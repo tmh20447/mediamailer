@@ -230,6 +230,26 @@ def _uptime_section(cfg: dict, days: int = 7) -> dict | None:
             "headers": ["Service", "Uptime", "Outages"], "rows": rows}
 
 
+def _kuma_section(cfg: dict) -> dict | None:
+    """Uptime Kuma's own 24-hour view of every monitor on the status page."""
+    from ..integrations import registry
+    k = registry.client(cfg, "uptime_kuma")
+    if not k.configured:
+        return None
+    try:
+        ms = k.monitors()
+    except Exception:  # noqa: BLE001
+        return None
+    if not ms:
+        return None
+    ms.sort(key=lambda m: (m["up"] is not False, m["uptime_24h"] if m["uptime_24h"] is not None else 101))
+    rows = [{"cols": [m["name"], "Down" if m["up"] is False else ("Up" if m["up"] else "?"),
+                      f"{m['uptime_24h']:.2f}%" if m["uptime_24h"] is not None else "—"]} for m in ms]
+    down = sum(1 for m in ms if m["up"] is False)
+    return {"title": "Uptime Kuma" + (f" — {down} down now" if down else " — all up"),
+            "headers": ["Monitor", "Now", "Last 24h"], "rows": rows}
+
+
 def _transcode_section(cfg: dict, days: int = 7) -> dict | None:
     t = msrc.history_source(cfg)
     if not t.configured:
@@ -277,6 +297,9 @@ def run(cfg: dict, force: bool = False) -> dict:
             sections.append(s)
     if rc.get("include_uptime"):
         s = _uptime_section(cfg)
+        if s:
+            sections.append(s)
+        s = _kuma_section(cfg)
         if s:
             sections.append(s)
     if rc.get("include_transcodes"):

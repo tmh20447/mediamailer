@@ -69,7 +69,9 @@ app.include_router(api_v1.router)
 
 
 def ctx(request: Request, page: str, **extra):
+    from .integrations.registry import SPECS as extra_apps
     return {"request": request, "page": page, "cfg": config.load(), "version": __version__,
+            "extra_apps": extra_apps,
             "current_user": auth.current_user(request),
             "current_role": auth.role_of(auth.current_user(request)), **extra}
 
@@ -780,6 +782,13 @@ async def save_settings(request: Request):
     cfg["shelfarr"].update(url=f("shelfarr_url"))
     if f("shelfarr_api_token"):
         cfg["shelfarr"]["api_token"] = f("shelfarr_api_token")
+    from .integrations import registry as extras_registry
+    extras_registry.save_form(cfg, f)
+    if cfg.get("maintainerr"):
+        try:
+            cfg["maintainerr"]["days"] = max(1, min(90, int(cfg["maintainerr"].get("days") or 14)))
+        except (TypeError, ValueError):
+            cfg["maintainerr"]["days"] = 14
     cfg["organizr"].update(url=f("organizr_url"))
     if f("organizr_api_key"):
         cfg["organizr"]["api_key"] = f("organizr_api_key")
@@ -1213,6 +1222,23 @@ async def api_test(service: str, request: Request):
                 return JSONResponse({"ok": True, "message": f"Connected to Plex{' — ' + name if name else ''}."})
             return JSONResponse({"ok": False, "message": "Plex did not respond — check URL/token."})
 
+        from .integrations import registry as extras_registry
+        if service in extras_registry.BY_KEY:
+            spec = extras_registry.BY_KEY[service]
+            block = dict(cfg.get(service) or {})
+            for name, _l, _s, _p in spec["fields"]:
+                block[name] = val(name, str(block.get(name, "") or ""))
+            c = spec["make"](block)
+            if not c.configured:
+                return JSONResponse({"ok": False, "message": f"{spec['label']}: fill in the fields first."})
+            if not c.ping():
+                return JSONResponse({"ok": False, "message": f"{spec['label']} did not respond. Check the URL and credentials."})
+            try:
+                msg = extras_registry.summary(service, c)
+            except Exception as e:  # noqa: BLE001
+                msg = f"Connected to {spec['label']}, but reading data failed: {str(e)[:120]}"
+            return JSONResponse({"ok": True, "message": msg})
+
         if service == "watch_history":
             from . import media as msrc
             tmp = json.loads(json.dumps(cfg))
@@ -1585,6 +1611,28 @@ async def overseerr_webhook(request: Request):
     requests_notify.forward(cfg, payload)
     result = requests_notify.handle_webhook(cfg, payload)
     return JSONResponse(result)
+
+
+@app.post("/webhook/ombi")
+async def ombi_webhook(request: Request):
+    """Ombi -> Settings -> Notifications -> Webhook: http://<mediamailer>:8484/webhook/ombi"""
+    cfg = config.load()
+    secret = (cfg.get("ombi") or {}).get("webhook_secret") or ""
+    if secret:
+        given = request.headers.get("access-token", "") or request.query_params.get("secret", "")
+        if not hmac.compare_digest(given.encode(), secret.encode()):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+    elif not _is_private(request):
+        return JSONResponse({"error": "set a webhook token to accept webhooks from outside your network"},
+                            status_code=401)
+    try:
+        payload = await request.json()
+    except json.JSONDecodeError:
+        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+    if not isinstance(payload, dict):
+        return JSONResponse({"error": "invalid payload"}, status_code=400)
+    db.kv_touch("webhook:ombi")
+    return JSONResponse(requests_notify.handle_webhook(cfg, requests_notify.from_ombi(payload)))
 
 
 @app.get("/health")

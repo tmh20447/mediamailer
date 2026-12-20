@@ -50,6 +50,17 @@ def run(cfg: dict) -> dict:
             hs = media.history_source(cfg)
             if hs.configured:
                 checks[media.history_label(cfg) + (" history" if hname == "silo" else "")] = hs.ping()
+    # Uptime Kuma: each monitor on the status page becomes a service here, so
+    # outages get the same alerts and land in the weekly uptime table.
+    from ..integrations import registry
+    kuma = registry.client(cfg, "uptime_kuma")
+    if kuma.configured:
+        try:
+            for m in kuma.monitors():
+                if m["up"] is not None:
+                    checks[f"{m['name']} (Uptime Kuma)"] = m["up"]
+        except Exception:  # noqa: BLE001
+            checks["Uptime Kuma"] = False
     if ac["check_overseerr"]:
         o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
         if o.configured:
