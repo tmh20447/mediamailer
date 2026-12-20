@@ -189,7 +189,7 @@ rest_command:
           <label for="watch_history_provider">Watch history <span class="hint">stats, Wrapped, inactivity, personal digests, "forgotten" reminders</span></label>
           {% set wh = cfg.watch_history or {} %}
           <select id="watch_history_provider" name="watch_history_provider" onchange="whChanged(this.value)">
-            {% for v, l in [('auto','Automatic (Playback Reporting on Jellyfin/Emby, Silo on Silo)'),('playback_reporting','Playback Reporting plugin'),('jellystat','Jellystat (Jellyfin)'),('silo','Silo playback history'),('none','None')] %}<option value="{{ v }}" {{ 'selected' if (wh.provider or 'auto') == v }}>{{ l }}</option>{% endfor %}
+            {% for v, l in [('auto','Automatic (Playback Reporting on Jellyfin/Emby, Silo on Silo)'),('playback_reporting','Playback Reporting plugin'),('jellystat','Jellystat (Jellyfin or Emby)'),('silo','Silo playback history'),('none','None')] %}<option value="{{ v }}" {{ 'selected' if (wh.provider or 'auto') == v }}>{{ l }}</option>{% endfor %}
           </select>
           <div id="wh-fields" class="grid" style="margin-top:10px" {{ 'hidden' if (wh.provider or 'auto') in ('playback_reporting','none') or ((wh.provider or 'auto') == 'auto' and cfg.media_server.type != 'silo') }}>
             <div><label for="watch_history_url" id="watch_history_url_label">{{ 'Jellystat URL' if wh.provider == 'jellystat' else 'Silo URL' }}</label><input id="watch_history_url" type="text" name="watch_history_url" value="{{ wh.url or '' }}" placeholder="{{ 'http://192.168.1.10:3000' if wh.provider == 'jellystat' else 'http://192.168.1.10:8090' }}"></div>

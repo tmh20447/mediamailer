@@ -7,7 +7,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ### Added
 - Watch history for Jellyfin, Emby and Silo, so stats, Wrapped recaps, inactivity emails, personal digests and "forgotten" reminders work without Plex. Settings → Media server → Watch history:
   - **Playback Reporting**: the free Jellyfin plugin, built into Emby. Read through the media server's own URL and key; nothing else to set.
-  - **Jellystat** (Jellyfin): its URL and an API key.
+  - **Jellystat** (Jellyfin, or Emby with `IS_EMBY_API=true`): its URL and an API key.
   - **Silo**: Silo's built-in playback history, with an `sa_` key that has the `admin:monitor:read` scope.
 - **Silo** as a media server. Recently added, now playing and libraries come through Silo's Jellyfin-compatible listener; users, their email addresses and history come from Silo's own API.
 - "Test watch history" button, and a health check for Jellystat/Silo history when Monitor Tautulli is on.

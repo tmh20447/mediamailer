@@ -8,7 +8,7 @@ one is behind them:
 * ``playback_reporting``: the Playback Reporting plugin. A free plugin on
   Jellyfin; on Emby it ships with the server. Read through the media server's
   own URL and API key, so it needs no extra settings.
-* ``jellystat``: Jellystat (Jellyfin only). Its own URL and API key.
+* ``jellystat``: Jellystat (Jellyfin, or Emby in its Emby mode). Its own URL and API key.
 * ``silo``: Silo's built-in playback history (native API, ``sa_`` key with the
   ``admin:monitor:read`` scope or an admin key).
 

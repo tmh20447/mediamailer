@@ -46,7 +46,7 @@ Only SMTP and a media server are required. On Plex, Tautulli is strongly recomme
 |---|---|---|
 | Plex | Tautulli | Tautulli URL and API key |
 | Jellyfin | Playback Reporting plugin (default) or Jellystat | Install Playback Reporting from the plugin catalog, or give Jellystat's URL and an API key |
-| Emby | Playback Reporting (built into Emby) | Nothing extra |
+| Emby | Playback Reporting (built into Emby) or Jellystat | Nothing extra, or Jellystat set up with `IS_EMBY_API=true` |
 | Silo | Silo's own playback history | Silo's main URL (port 8090) and an `sa_` API key with the `admin:monitor:read` scope |
 
 Silo is read through its Jellyfin-compatible listener (port 8096) for recently added, now playing and libraries, and through its own API for history and users. Silo accounts carry an email address, so users don't need Seerr or manual entries for email.
