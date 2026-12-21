@@ -112,3 +112,18 @@ def test_watch_button_names_the_server(cfg, monkeypatch):
     monkeypatch.setattr(emailpreview.posters, "details", lambda *a, **k: {})
     server(cfg, "jellyfin")
     assert "Watch on Jellyfin" in emailpreview.render_sample(cfg, "request_MEDIA_AVAILABLE")[1]
+
+
+def test_every_service_says_what_it_adds(cfg):
+    from app import helpdocs, instances, unlocks
+    from app.integrations import registry
+    for sid in ("server", "requests", "apps"):
+        for o in wizard._BY_ID[sid]["options"]:
+            assert o["id"] == "none" or o["unlocks"], o["id"]
+    for opts in wizard._BY_ID["history"]["by_server"].values():
+        assert all(o["unlocks"] for o in opts if o["id"] != "none")
+    assert set(registry.BY_KEY) <= set(unlocks.UNLOCKS)
+    assert all(o["unlocks"] for opts in instances.ui(cfg)["options"].values() for o in opts)
+    pick(cfg, "apps", "romm", romm__url="http://r", romm__api_token="t")
+    html = helpdocs._services(cfg)
+    assert html.count("connected</span>") == 1 and "<strong>RomM</strong> <span" in html

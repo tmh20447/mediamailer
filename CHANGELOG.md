@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [1.9.1] - 2026-12-20
 
+### Added
+- Every service now says what turning it on lets MediaMailer do, in setup and in Settings. The Help page lists them all and marks the ones you've connected.
+
 ### Changed
 - Clearer wording for request apps: Seerr, SeerrNG, Overseerr and Jellyseerr all work, together or alone, and the one you pick only changes the name shown.
 

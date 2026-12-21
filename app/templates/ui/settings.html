@@ -332,6 +332,34 @@ rest_command:
       <div id="instances"></div>
     </div>
     <script>
+      const UNLOCKS = {{ unlocks | tojson }};
+      function setUnlocks(box, items) {
+        const ul = document.createElement('ul');
+        (items || []).forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); });
+        box.hidden = !ul.children.length; box.querySelector('ul').replaceWith(ul);
+      }
+      function unlockBox(items, open) {
+        const d = document.createElement('details'), s = document.createElement('summary');
+        d.className = 'unlocks'; d.open = open; s.textContent = 'What this lets MediaMailer do'; d.append(s, document.createElement('ul')); setUnlocks(d, items); return d;
+      }
+      document.querySelectorAll('.conn-card').forEach(c => {
+        const id = c.querySelector('button').getAttribute('onclick').match(/testConn\('(\w+)'/)[1], first = c.querySelector('input[type=text]'), name = c.querySelector('#overseerr_flavor');
+        const box = unlockBox(UNLOCKS[name ? name.value : id], !first.value);
+        c.querySelector('h3').after(box);
+        if (name) name.addEventListener('change', () => setUnlocks(box, UNLOCKS[name.value]));
+      });
+      (function () {   // media server and watch history
+        const st = document.getElementById('media_server_type'), wh = document.getElementById('watch_history_provider'), box = unlockBox([], true), hist = unlockBox([], true);
+        st.closest('.card').append(box); wh.closest('.card').append(hist);
+        const draw = () => {
+          const t = st.value, p = t === 'plex' || t === 'none' ? '' : wh.value === 'auto' ? (t === 'silo' ? 'silo' : 'playback_reporting') : wh.value;
+          setUnlocks(box, t === 'plex' ? [...UNLOCKS.plex.slice(0, 3), ...UNLOCKS.tautulli] : UNLOCKS[t]);
+          box.querySelector('summary').textContent = `What ${t === 'plex' ? 'Plex with Tautulli' : st.selectedOptions[0].textContent.trim()} lets MediaMailer do`;
+          setUnlocks(hist, UNLOCKS[p === 'silo' ? 'history:silo' : p]);
+          hist.querySelector('summary').textContent = 'What watch history adds';
+        };
+        st.addEventListener('change', draw); wh.addEventListener('change', draw); draw();
+      })();
       (function () {   // connection cards: the ones in use first, the rest by category
         const cards = [...document.querySelectorAll('.conn-card')], box = document.getElementById('conn-groups');
         const used = cards.filter(c => { const i = c.querySelector('input[type=text]'); return i && i.value; });

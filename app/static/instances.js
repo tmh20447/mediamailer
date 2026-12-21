@@ -1,6 +1,14 @@
 /* Additional connections of a service (Settings and setup).
    mountInstances(node, {state, kind, changed}): state is wizard.state().instances,
    kind limits it to server | requests | app, changed(wizardState) runs after a save. */
+/* What turning a service on lets MediaMailer do. */
+function unlockList(items) {
+  if (!items || !items.length) return null;
+  const box = document.createElement('div'), title = document.createElement('p'), list = document.createElement('ul');
+  box.className = 'unlocks'; title.textContent = 'Turning this on lets MediaMailer:';
+  items.forEach(t => { const li = document.createElement('li'); li.textContent = t; list.append(li); });
+  box.append(title, list); return box;
+}
 function mountInstances(root, opts) {
   const KINDS = { server: 'Media server', requests: 'Request app', app: 'Other app' };
   let S = opts.state, form = null;
@@ -66,6 +74,7 @@ function mountInstances(root, opts) {
           placeholder: o.label + ' 2', oninput: e => { form.name = e.target.value; } })),
         form.kind === 'requests' && S.servers.length > 1 ? select('Adds titles to', form.link, S.servers.map(s => [s.id, s.label]), v => { form.link = v; }) : null),
       ...help.map(t => el('p', { class: 'muted small' }, t)),
+      unlockList([...new Set([...(o.unlocks || []), ...((h || {}).unlocks || [])])]),
       el('div', { class: 'inst-grid' }, ...o.fields.map(field)),
       hist().length ? el('div', { class: 'inst-grid' }, select('Watch history', form.history, hist().map(x => [x.id, x.label]), v => { form.history = v; draw(); }),
         ...(h ? h.fields.map(field) : [])) : null,

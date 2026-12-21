@@ -64,6 +64,28 @@ def _check(ok: bool, yes: str, no: str) -> str:
     return f"<li>{'✓' if ok else '✗'} {yes if ok else no}</li>"
 
 
+def _services(cfg: dict) -> str:
+    """Every service and what it adds, the connected ones marked."""
+    from . import instances, wizard
+    picked, extra = wizard._picked(cfg), cfg.get("instances") or []
+
+    def on(step: str) -> set:      # per step: Silo can be the server, the watch history, or both
+        found = picked.get(step) or []
+        return {*(found if isinstance(found, list) else [found]),
+                *(i["option"] for i in extra if instances.STEP[i["kind"]] == step),
+                *(i.get("history") or "" for i in extra if step == "history")}
+    out = ["<p>Everything is optional. Each service you connect adds something, and you can turn it off again.</p>"]
+    for step in wizard.STEPS:
+        opts = step.get("options") or list({o["id"]: o for g in (step.get("by_server") or {}).values() for o in g}.values())
+        for group in dict.fromkeys(o.get("group") or step["title"] for o in opts if o.get("unlocks")):
+            out.append(f"<h3>{escape(group)}</h3>")
+            for o in opts:
+                if o.get("unlocks") and (o.get("group") or step["title"]) == group:
+                    mark = " <span class='pill up'>connected</span>" if o["id"] in on(step["id"]) else ""
+                    out.append(f"<details class='by-user'><summary><strong>{escape(o['label'])}</strong>{mark}</summary><ul>" + "".join(f"<li>{escape(t)}</li>" for t in o["unlocks"]) + "</ul></details>")
+    return "".join(out)
+
+
 def howtos(cfg: dict, sso: dict) -> list[dict]:
     """Longer guides. sso is auth.sso_status() for the request showing the page."""
     ip = escape(sso["ip"] or "unknown")
@@ -141,6 +163,7 @@ location @goauthentik_proxy_signin {
          "<code>json://&lt;mediamailer-address&gt;:8484/webhook/wizarr</code>. If you set a Wizarr secret in Settings, add <code>?-secret=&lt;your secret&gt;</code> to the end.</li>"
          "<li>Switch on the <a href='/emails'>welcome email</a>.</li></ol>"
          "<p>Without the API connection, the address has to come from your media server or request app, so the welcome can take up to half an hour.</p>"),
+        ("services", "What each service lets MediaMailer do", _services(cfg)),
         ("one-sender", "Send emails from one place only",
          "<p>SeerrNG, Seerr, Overseerr, Jellyseerr and Ombi can all email people on their own. If MediaMailer sends those emails too, "
          "people get everything twice, in two different styles. Pick one system and turn the others off.</p>"

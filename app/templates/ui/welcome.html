@@ -87,7 +87,7 @@
                     autocomplete: f.kind === 'password' ? 'new-password' : 'off', oninput: e => { typed[f.path] = e.target.value; } }));
   }
   function details(o, showName) {
-    if (!o.help && !o.fields.length) return null;
+    if (!o.help && !o.fields.length && !(o.unlocks || []).length) return null;
     const res = el('div', { class: 'result', role: 'status' });
     const test = o.test && el('button', { class: 'btn secondary small', type: 'button', onclick: async e => {
       e.target.disabled = true;
@@ -95,7 +95,7 @@
       o.fields.forEach(f => { body[f.param] = value(f.path); });
       say(res, await post('/api/test/' + o.test, body)); e.target.disabled = false;
     } }, 'Test connection');
-    return el('div', { class: 'cfg' }, showName ? el('h3', {}, o.label) : null,
+    return el('div', { class: 'cfg' }, showName ? el('h3', {}, o.label) : null, unlockList(o.unlocks),
       o.help ? el('p', { class: 'help' }, o.help.replace('{hook}', location.origin)) : null,
       el('div', { class: 'row2' }, ...o.fields.map(field)), test || null, res);
   }

@@ -17,7 +17,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Respons
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, changelog, config, db, emailmeta, helpdocs, instances, mailer, people, scheduler, themes, userdir, wizard
+from . import __version__, auth, changelog, config, db, emailmeta, helpdocs, instances, mailer, people, scheduler, themes, unlocks, userdir, wizard
 from .media import has_server as msrc_has_server
 from .names import install as install_names, names
 from .integrations import unraid
@@ -190,7 +190,7 @@ def whats_new_seen(request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
     return templates.TemplateResponse(request, "settings.html", ctx(
-        request, "settings", instances=instances.ui(config.load()), app_groups=wizard.app_groups(), one_sender=wizard.one_sender(config.load()), saved=saved, images=mailer.list_images(),
+        request, "settings", instances=instances.ui(config.load()), app_groups=wizard.app_groups(), unlocks=unlocks.UNLOCKS, one_sender=wizard.one_sender(config.load()), saved=saved, images=mailer.list_images(),
         app_themes=themes.swatches(), email_themes=themes.swatches(emails=True),
         request_emails=[e for e in emailmeta.CATALOG if e["kind"] == "request"]))
 

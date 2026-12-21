@@ -3,7 +3,7 @@
 Every step is a list of options, so nothing assumes a particular media server.
 To support another service, add an option here; the page is drawn from this file.
 """
-from . import config, emailmeta, themes
+from . import config, emailmeta, themes, unlocks
 from .integrations import registry
 from .media import has_main_server, server_type
 
@@ -161,6 +161,9 @@ STEPS = [
     {"id": "try", "title": "Try it", "lead": "Send yourself a sample email."},
 ]
 _BY_ID = {s["id"]: s for s in STEPS}
+for _s in STEPS:
+    for _opt in [*(_s.get("options") or []), *(o for group in (_s.get("by_server") or {}).values() for o in group)]:
+        _opt["unlocks"] = unlocks.for_option(_s["id"], _opt["id"])
 OPTIONAL = {"smtp.username", "smtp.password", "smtp.from_name"}   # a local relay needs no login
 SERVER_LABELS = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "silo": "Silo", "none": "Media"}
 DEFAULT_NAME = "Media Server"

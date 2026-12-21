@@ -195,7 +195,7 @@ def ui(cfg: dict) -> dict:
     secret = {f"{s}.{k}" for s, k in config.SECRET_FIELDS}
 
     def clean(o):
-        return {k: o[k] for k in ("id", "label", "blurb", "help", "fields", "test", "group") if k in o}
+        return {k: o[k] for k in ("id", "label", "blurb", "help", "fields", "test", "group", "unlocks") if k in o}
     items = []
     for i in cfg.get("instances") or []:
         label = next((o["label"] for k in STEP for o in _options(k) if k == i["kind"] and o["id"] == i["option"]), i["option"])

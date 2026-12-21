@@ -339,3 +339,10 @@ nav[data-tabs] select { display: none; }
   .users tr[data-user]:not([hidden]) { display: grid; grid-template-columns: 30px 1fr auto; gap: 6px 8px; padding: 12px 0; border-top: 1px solid var(--line); }
   .users td { display: block; padding: 0 !important; border: 0 !important; } .users td:nth-child(3), .users td:nth-child(4) { grid-column: 2 / -1; } .users td:nth-child(5) { grid-column: 2; align-self: center; }
 }
+/* ---------- what a service adds ---------- */
+.unlocks { margin: 0 0 14px; font-size: 13px; color: var(--text2); }
+.unlocks p { margin: 0 0 6px; font-weight: 600; } .unlocks summary { cursor: pointer; color: var(--accent2); font-weight: 500; }
+.unlocks ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.unlocks li { position: relative; padding-left: 20px; line-height: 1.45; }
+.unlocks li::before { content: '✓'; position: absolute; left: 0; color: #6ee7b7; }
+.card > details.unlocks { margin: 16px 0 0; }
