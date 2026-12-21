@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [1.8.0] - 2026-12-20
 
+### Security
+- **Single sign-on now lets in one person only**: the admin you name on the Account page. Before, anyone Authentik let through was signed in as the owner. **If your Authentik username isn't the same as your MediaMailer username**, you'll get the sign-in page after updating. Sign in with your password and enter your Authentik username under Account → Single sign-on, or add `MM_SSO_ADMIN` with that username to the container.
+- Extra admin and viewer accounts sign in with a password, no longer through single sign-on.
+
 ### Added
 - The rest of SeerrNG's notification types, each with its own editable email, translations and on/off switch. New types are off until you tick them:
   - **Requests**: request updated, and auto-requested (such as from a watchlist).
@@ -25,7 +29,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **ROMarr**, **Questarr**, **Calibre** and **Calibre-Web** connections, for new games and books in digests. The NG forks work too, and the book manager is now labeled BookshelfNG.
 - **Wizarr** can be connected through its API, so welcome emails use the address people joined with and go out right away.
 - A reminder to send emails from one place: when a request app is connected, setup and Settings suggest turning off that app's own emails, with steps on the Help page.
-- How-to guides on the Help page: two-factor sign-in, Authentik single sign-on (with a live check of each part), Wizarr, sending from one place only, and using more than one of a service.
+- Single sign-on works with Authelia, oauth2-proxy and others, not only Authentik.
+- How-to guides on the Help page: two-factor sign-in, single sign-on (with a live check of each part), Wizarr, sending from one place only, and using more than one of a service.
 
 - **Pictures without an extra account**: posters and covers are downloaded from your own apps, shrunk and attached to the email. Cloudinary is now optional.
 - Covers for books (Audiobookshelf, Kavita, Grimmory, Komga, Calibre, Calibre-Web, BookshelfNG) and Navidrome albums in digests.
@@ -48,7 +53,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ### Fixed
 - Digests work without a media server, for people who only want books, music or games.
 - Stopping a stream from the Server page works on Jellyfin and Emby.
-- The README said an Authentik user name had to match the admin account. It doesn't: anyone Authentik lets through is signed in, so limit who can open the app there.
 - The Stats page no longer crashes when Tautulli or another history source can't be reached.
 - Button text in request emails is readable on light accent colors.
 - Admin alerts no longer report Plex as down when your media server isn't Plex.

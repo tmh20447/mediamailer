@@ -204,9 +204,24 @@ def prefs_username(token: str) -> str | None:
 
 
 
-# --- Authentik forward auth via NPM ---
-# Trusted only when ALL hold: request comes from the NPM source address,
-# carries the shared proxy secret NPM injects, and has X-authentik-username.
+# --- Single sign-on through a reverse proxy (Authentik, Authelia, oauth2-proxy...) ---
+# The name is trusted only when ALL hold: the request comes from the proxy's
+# address, carries the shared secret the proxy adds, and has the user header.
+# Exactly one name may sign in this way: the admin set for this site, who gets
+# the owner account. Everyone else the SSO lets through is refused.
+SSO_HEADERS = [("X-authentik-username", "Authentik"), ("Remote-User", "Authelia"),
+               ("X-Forwarded-User", "oauth2-proxy"), ("X-Auth-Request-User", "oauth2-proxy with nginx")]
+
+
+def sso_settings(auth: dict | None = None) -> dict:
+    """{admin, header} plus which of them the container's variables decide."""
+    a = auth if auth is not None else (load_auth() or {})
+    env_admin, env_header = os.environ.get("MM_SSO_ADMIN", "").strip(), os.environ.get("MM_SSO_HEADER", "").strip()
+    return {"admin": env_admin or a.get("sso_admin") or a.get("username") or "",
+            "header": env_header or a.get("sso_header") or SSO_HEADERS[0][0],
+            "env_admin": bool(env_admin), "env_header": bool(env_header)}
+
+
 def _proxy_secret() -> str:
     s = os.environ.get("MM_PROXY_SECRET") or os.environ.get("PM_PROXY_SECRET", "")
     if not s:
@@ -226,47 +241,49 @@ for _n in (os.environ.get("MM_TRUSTED_PROXIES") or os.environ.get("PM_TRUSTED_PR
         except ValueError:
             pass
 
-def _authentik_user(request) -> str | None:
-    secret = _proxy_secret()
-    if not secret or request.client is None:
-        return None
-    # X-MediaMailer-Proxy; X-PlexMailer-Proxy still accepted from older proxy configs
-    sent = (request.headers.get("x-mediamailer-proxy")
-            or request.headers.get("x-plexmailer-proxy", ""))
-    if not hmac.compare_digest(sent, secret):
-        return None
-    user = request.headers.get("x-authentik-username", "").strip()
-    if not user:
-        return None
-    try:
-        ip = ipaddress.ip_address(request.client.host)
-    except ValueError:
-        return None
-    if not any(ip in n for n in _TRUSTED_NETS):
-        return None
-    a = load_auth() or {}
-    if role_of(user, a):
-        return user
-    return a.get("username") or user
-
-def sso_status(request: Request) -> dict:
-    """What the Help page shows while someone is setting up single sign-on."""
-    host = request.client.host if request.client else ""
+def _from_proxy(request: Request) -> dict:
+    """What this request says about single sign-on, and whether to believe it."""
+    secret, host = _proxy_secret(), request.client.host if request.client else ""
     try:
         trusted = any(ipaddress.ip_address(host) in n for n in _TRUSTED_NETS)
     except ValueError:
         trusted = False
+    # X-PlexMailer-Proxy is still accepted from older proxy configs
     sent = request.headers.get("x-mediamailer-proxy") or request.headers.get("x-plexmailer-proxy", "")
-    secret = _proxy_secret()
     return {"secret": bool(secret), "ip": host, "trusted": trusted,
-            "header": bool(secret) and hmac.compare_digest(sent.encode(), secret.encode()),
-            "user": request.headers.get("x-authentik-username", "").strip(), "active": bool(_authentik_user(request))}
+            "header": bool(secret) and hmac.compare_digest(sent.encode(), secret.encode())}
+
+
+def sso_name(request: Request) -> str:
+    """The verified name from the SSO, whether or not it's allowed in here."""
+    p = _from_proxy(request)
+    if not (p["header"] and p["trusted"]):
+        return ""
+    return request.headers.get(sso_settings()["header"], "").strip()
+
+
+def sso_status(request: Request) -> dict:
+    """What the Help and Account pages show while someone is setting this up."""
+    st = sso_settings()
+    return {**_from_proxy(request), "admin": st["admin"], "name_header": st["header"],
+            "user": request.headers.get(st["header"], "").strip(), "active": bool(_sso_user(request))}
+
+
+def _sso_user(request: Request) -> str | None:
+    name = sso_name(request)
+    if not name:
+        return None
+    a = load_auth() or {}
+    admin = sso_settings(a)["admin"]
+    if admin and hmac.compare_digest(name.encode(), admin.encode()):
+        return a.get("username") or None
+    return None
 
 
 def current_user(request: Request) -> str | None:
-    _ak = _authentik_user(request)
-    if _ak:
-        return _ak
+    _sso = _sso_user(request)
+    if _sso:
+        return _sso
     user = _unsign(request.cookies.get(SESSION_COOKIE), SESSION_MAX_AGE)
     return user if role_of(user) else None
 
@@ -315,7 +332,7 @@ ARCHIVE_HOST_EXACT = {"/health", "/prefs"}
 
 
 VIEWER_ALLOWED_POSTS = {"/api/whats-new/seen", "/security/password", "/logout"}
-OWNER_ONLY_PREFIXES = ("/security/2fa/",)
+OWNER_ONLY_PREFIXES = ("/security/2fa/", "/security/sso")
 SENSITIVE_GETS = ("/backup/export",)
 
 
@@ -324,7 +341,7 @@ def _role_denied(request: Request, path: str) -> str | None:
     if role == "owner":
         return None
     if path.startswith(OWNER_ONLY_PREFIXES):
-        return "Only the owner account can change two-factor settings."
+        return "Only the owner account can change two-factor and single sign-on settings."
     if role == "viewer":
         if path.startswith(SENSITIVE_GETS):
             return "Read-only account."
@@ -425,7 +442,8 @@ def login_page(request: Request):
         return RedirectResponse("/setup", status_code=303)
     if current_user(request):
         return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse(request, "login.html", {"request": request, "page": "login", "error": None, "stage": "password"})
+    return templates.TemplateResponse(request, "login.html", {
+        "request": request, "page": "login", "error": None, "stage": "password", "sso_refused": sso_name(request)})
 
 
 @router.post("/login")
@@ -506,12 +524,28 @@ def _security_ctx(request: Request, auth: dict, **extra) -> dict:
             "owner": auth.get("username", ""),
             "accounts": auth.get("accounts") or [] if role in ("owner", "admin") else [],
             "pending_secret": None, "otpauth": None, "backup_codes": None, "error": None,
+            "sso": sso_status(request), "sso_set": sso_settings(auth), "sso_headers": SSO_HEADERS,
             **extra}
 
 
 @router.get("/security", response_class=HTMLResponse)
 def security_page(request: Request):
     return templates.TemplateResponse(request, "security.html", _security_ctx(request, load_auth() or {}))
+
+
+@router.post("/security/sso", response_class=HTMLResponse)
+async def sso_save(request: Request):
+    form = await request.form()
+    auth = load_auth() or {}
+    if role_of(current_user(request), auth) != "owner":
+        return JSONResponse({"ok": False, "message": "Not allowed."}, status_code=403)
+    admin, header = str(form.get("sso_admin", "")).strip(), str(form.get("sso_header", "")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", header):
+        return templates.TemplateResponse(request, "security.html", _security_ctx(
+            request, auth, sso_error="A header name can only have letters, numbers and dashes."))
+    auth.update(sso_admin=admin, sso_header=header)
+    save_auth(auth)
+    return templates.TemplateResponse(request, "security.html", _security_ctx(request, auth, sso_saved=True))
 
 
 @router.post("/security/accounts/add", response_class=HTMLResponse)

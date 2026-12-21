@@ -130,8 +130,10 @@ All settings, the admin account, the database and the newsletter archive live in
 | `TZ` | `UTC` | Timezone for schedules |
 | `CONFIG_DIR` | `/config` | Where settings and data are stored |
 | `UNRAID_STATE_DIR` | `/unraid` | Unraid state mount for array/disk alerts (mount `/var/local/emhttp` read-only) |
-| `MM_PROXY_SECRET` | *(empty)* | Turns on single sign-on via Authentik. See below |
-| `MM_TRUSTED_PROXIES` | `172.17.0.1/32` | Proxy IPs/CIDRs allowed to sign users in by header |
+| `MM_PROXY_SECRET` | *(empty)* | Turns on single sign-on. See below |
+| `MM_TRUSTED_PROXIES` | `172.17.0.1/32` | Proxy IPs/CIDRs allowed to sign the admin in by header |
+| `MM_SSO_ADMIN` | *(empty)* | The admin's SSO username. Overrides the Account page |
+| `MM_SSO_HEADER` | *(empty)* | Header with the SSO username. Overrides the Account page |
 
 | Path | Purpose |
 |---|---|
@@ -142,15 +144,16 @@ All settings, the admin account, the database and the newsletter archive live in
 
 Set **Archive domain** in Settings to a public hostname (for example `newsletters.example.com`) that points at the container through your reverse proxy or a Cloudflare tunnel. Requests on that hostname can **only** reach the public newsletter archive; the admin UI is never served there.
 
-### Single sign-on with Authentik (optional)
+### Single sign-on (optional)
 
-If the admin UI sits behind Authentik's forward auth, MediaMailer can accept Authentik's login instead of its own:
+If the admin UI sits behind Authentik, Authelia, oauth2-proxy or similar, MediaMailer can accept that login instead of its own:
 
 1. Set `MM_PROXY_SECRET` to a long random value.
-2. Have your reverse proxy add the header `X-MediaMailer-Proxy: <that value>` along with Authentik's `X-authentik-username`.
+2. Have your reverse proxy add the header `X-MediaMailer-Proxy: <that value>` along with the username header (`X-authentik-username` unless you change it).
 3. Set `MM_TRUSTED_PROXIES` to the IP your proxy connects from.
+4. On the Account page, enter the admin's username as it is in your SSO. It starts out as your MediaMailer username.
 
-A header login is only accepted when the secret matches **and** the request comes from a trusted proxy IP. A user name that matches a MediaMailer account gets that account's role. **Any other user Authentik lets through is signed in as the owner**, so limit the Authentik application to your admins. The Help page has a step-by-step guide and shows whether each part works.
+**Only that one person can sign in this way**, as the owner. Anyone else your SSO lets through is refused. The secret must match and the request must come from a trusted proxy IP. The Help page has a step-by-step guide and shows whether each part works.
 
 ### Request webhooks
 

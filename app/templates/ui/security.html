@@ -18,7 +18,7 @@
   {% set my_role = role if role is defined else 'owner' %}
   {% if my_role != 'owner' %}
   <div class="card"><h2>Two-factor authentication <span class="pill na">owner only</span></h2>
-    <p class="muted">Two-factor sign-in is available on the owner account. Ask the owner to use Authentik or another sign-in proxy if you need it for this account.</p></div>
+    <p class="muted">Two-factor sign-in is available on the owner account. Only the owner can use it.</p></div>
   {% else %}
   <div class="card">
     <h2>Two-factor authentication
@@ -61,6 +61,24 @@
   </div>
   {% endif %}
 
+  {% if my_role == 'owner' and sso %}
+  <div class="card" id="sso">
+    <h2>Single sign-on {% if sso.active %}<span class="pill up">signed in with it now</span>{% elif sso.secret %}<span class="pill na">set up</span>{% else %}<span class="pill na">off</span>{% endif %}</h2>
+    {% if sso_saved %}<div class="flash">Saved.</div>{% endif %}{% if sso_error %}<div class="flash err">{{ sso_error }}</div>{% endif %}
+    <p class="muted">One person can open MediaMailer through Authentik or another SSO: the admin you name here. Anyone else it lets through is refused.</p>
+    <form method="post" action="/security/sso">
+      <div class="grid">
+        <div><label for="sso-admin">Admin's username in your SSO</label><input id="sso-admin" type="text" name="sso_admin" value="{{ sso_set.admin }}" autocomplete="off" {{ 'readonly' if sso_set.env_admin }}></div>
+        <div><label for="sso-header">Header with the username</label><input id="sso-header" type="text" name="sso_header" value="{{ sso_set.header }}" list="sso-headers" autocomplete="off" {{ 'readonly' if sso_set.env_header }}>
+          <datalist id="sso-headers">{% for h, l in sso_headers %}<option value="{{ h }}">{{ l }}</option>{% endfor %}</datalist></div>
+      </div>
+      {% if sso_set.env_admin or sso_set.env_header %}<p class="muted small" style="margin-top:8px">Set by the container's MM_SSO variables, so change it there.</p>{% endif %}
+      {% if sso.user and sso.user != sso_set.admin %}<p class="note-box" style="margin-top:12px">This visit came through your SSO as <strong>{{ sso.user }}</strong>. If that's you, enter it above.</p>{% endif %}
+      <button class="btn secondary" style="margin-top:12px">Save</button> <a class="btn ghost" style="margin-top:12px" href="/help#sso">How to set it up</a>
+    </form>
+  </div>
+  {% endif %}
+
   {% if my_role in ('owner', 'admin') %}
   <div class="card" id="accounts">
     <h2>Accounts <span class="hint">people who can sign in to MediaMailer</span></h2>
@@ -83,7 +101,7 @@
       </div>
       <button class="btn secondary" style="margin-top:12px">Add account</button>
     </form>
-    <p class="muted small" style="margin-top:10px">With Authentik, a header sign-in whose username matches an account here gets that account's role; any other Authentik user signs in as the owner.</p>
+    <p class="muted small" style="margin-top:10px">These accounts sign in with a password. Single sign-on is only for the site's admin.</p>
   </div>
   {% endif %}
 {% endblock %}

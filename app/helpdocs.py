@@ -72,8 +72,10 @@ def howtos(cfg: dict, sso: dict) -> list[dict]:
         _check(sso["header"], "Your proxy sends the right secret.", "The secret didn't arrive with this page (step 4)."),
         _check(sso["trusted"], f"This page came from <code>{ip}</code>, which is trusted.",
                f"This page came from <code>{ip}</code>, which isn't a trusted proxy (step 3)."),
-        _check(bool(sso["user"]), f"Authentik says you are <strong>{escape(sso['user'])}</strong>.",
-               "No Authentik user name arrived (steps 2 and 4)."),
+        _check(bool(sso["user"]), f"Your SSO says you are <strong>{escape(sso['user'])}</strong>.",
+               f"No user name arrived in <code>{escape(sso['name_header'])}</code> (step 4)."),
+        _check(bool(sso["user"]) and sso["user"] == sso["admin"], "That's the admin set for this site.",
+               f"The admin set for this site is <strong>{escape(sso['admin'])}</strong> (step 2)."),
     ]) + "</ul>"
     nginx = escape("""location / {
     proxy_pass http://<mediamailer-ip>:8484;
@@ -112,20 +114,24 @@ location @goauthentik_proxy_signin {
          "<li>Scan the QR code with an authenticator app, such as Google Authenticator, 2FAS or Bitwarden.</li>"
          "<li>Type the 6-digit code it shows and confirm.</li>"
          "<li>Save the backup codes. They're shown once, and each one works a single time if you lose your phone.</li></ol>"
-         "<p>For other admins and viewers, use Authentik (below) and require 2FA there. Signing in through Authentik skips MediaMailer's own code.</p>"),
-        ("sso", "Sign in with Authentik (SSO)",
-         "<p>Authentik checks who you are, and your reverse proxy passes the answer to MediaMailer.</p>"
+         "<p>If you sign in through Authentik or another SSO (below), turn on 2FA there instead: that sign-in skips MediaMailer's own code.</p>"),
+        ("sso", "Sign in with Authentik or another SSO",
+         "<p>Your SSO checks who you are, and your reverse proxy passes the answer to MediaMailer. It lets in one person: the admin you choose.</p>"
          "<ol><li><strong>Authentik:</strong> create a Proxy provider in <em>Forward auth (single application)</em> mode. "
-         "Set the external host to MediaMailer's public address. Create an application that uses it.</li>"
-         "<li><strong>Limit who gets in:</strong> on that application, bind a policy that only lets your admin group through. Then add the application to your outpost. "
-         "<p class='note-box'>Don't skip this. Anyone Authentik lets through whose user name isn't a MediaMailer account is signed in as the <strong>owner</strong>.</p></li>"
+         "Set the external host to MediaMailer's public address. Create an application that uses it. "
+         "Add the application to your outpost. For the best protection, also limit it to your admin group there.</li>"
+         "<li><strong>Choose the admin:</strong> on your <a href='/security#sso'>account page</a>, under Single sign-on, enter your username exactly as it is in Authentik. "
+         "Nobody else can sign in this way, even if Authentik lets them through.</li>"
          "<li><strong>MediaMailer container:</strong> add <code>MM_PROXY_SECRET</code> with a long random value, and <code>MM_TRUSTED_PROXIES</code> with "
          "the address your proxy connects from. The status below shows that address when you open this page through the proxy. Restart the container.</li>"
          "<li><strong>Nginx Proxy Manager:</strong> open the proxy host and paste this under <em>Advanced</em>, with your own values:"
          f"<pre><code>{nginx}</code></pre></li>"
          "<li>Open MediaMailer through its public address and check the status here.</li></ol>"
-         f"<p><strong>Status of this visit</strong>{' (signed in through Authentik)' if sso['active'] else ''}</p>{status}"
-         "<p>To give people their own role, add an account on your <a href='/security'>account page</a> with the same user name as in Authentik.</p>"
+         f"<p><strong>Status of this visit</strong>{' (signed in with it)' if sso['active'] else ''}</p>{status}"
+         "<p><strong>Another SSO</strong> (Authelia, oauth2-proxy and others) works the same way. On the account page, change the header to the one it sends, such as "
+         "<code>Remote-User</code> for Authelia, and have your proxy send that header and <code>X-MediaMailer-Proxy</code>.</p>"
+         "<p><strong>Locked out?</strong> Add <code>MM_SSO_ADMIN</code> with your SSO username to the container and restart it. It overrides the account page.</p>"
+         "<p>Other people who help run the site sign in with a password, using accounts you add on that page.</p>"
          "<p>Emails can also use Authentik for addresses only. That's a separate connection: Settings → Connections → Authentik.</p>"),
         ("wizarr", "Connect Wizarr",
          "<p>Two parts. Use both for the quickest welcome emails.</p>"

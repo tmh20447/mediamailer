@@ -13,6 +13,8 @@
     <div class="card auth-card">
       <h2 style="text-align:center;"><img src="/static/icon.png" alt="" style="width:36px;height:36px;border-radius:9px;display:block;margin:0 auto 10px">MediaMailer</h2>
       {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+      {% if sso_refused %}<p class="note-box">Your single sign-on says you're <strong>{{ sso_refused }}</strong>. Only this site's admin can sign in that way.
+        <br><br>If that's you, sign in below and enter that name under Account → Single sign-on, or add <code>MM_SSO_ADMIN={{ sso_refused }}</code> to the container.</p>{% endif %}
       {% if stage == 'password' %}
       <form method="post" action="/login">
         <label>Username</label>
