@@ -33,20 +33,25 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
 
     if eid.startswith("request_"):
         code = eid[len("request_"):]
-        media_title = "Dune: Part Two (2024)"
-        headline = T("request", f"{code}_headline", media_title=media_title)
-        subject = emailmeta.request_subject(cfg, code, headline=headline, media_title=media_title)
-        info = posters.details(cfg, "movie", 693134)   # Dune: Part Two
+        issue, game = code.startswith("ISSUE_"), code.startswith("SOFTWARE_")
+        media_title = "Hollow Knight" if game else "Dune: Part Two (2024)"
+        headline = T("request", f"{code}_headline", media_title=media_title, user="Sam")
+        subject = emailmeta.request_subject(cfg, code, headline=headline, media_title=media_title, user="Sam")
+        info = {} if game else posters.details(cfg, "movie", 693134)   # Dune: Part Two
         html = mailer.render(
             "request.html", server_name=sn, theme=theme, headline=headline,
-            media_title=media_title, status_label=headline, year="2024",
+            media_title=media_title, status_label=headline, year="" if game else "2024",
             badge_color=emailmeta.BADGE.get(code, "#6366f1"),
-            message=T("request", f"{code}_message", media_title=media_title, headline=headline),
+            message=T("request", f"{code}_message", media_title=media_title, headline=headline, user="Sam"),
+            quote="The audio drops out about 40 minutes in." if issue else "",
             poster=posters.cdn(cfg, info.get("poster", ""), "poster"),
             backdrop=posters.cdn(cfg, info.get("backdrop", ""), "backdrop"),
-            media_url="https://requests.example.com/movie/693134", requested_by="Alex",
-            extra=[{"name": "Requested", "value": "Nov 7, 2026"}],
-            action_label="Watch on Plex" if code == "MEDIA_AVAILABLE" else "View request",
+            media_url="https://requests.example.com/movie/693134", requested_by="" if issue else "Alex",
+            extra=([{"name": "Issue", "value": "Audio"}, {"name": "Reported by", "value": "Alex"}] if issue
+                   else [{"name": "Platform", "value": "Nintendo Switch"}] if game
+                   else [{"name": "Requested", "value": "Nov 7, 2026"}]),
+            action_label=("Watch on Plex" if code == "MEDIA_AVAILABLE"
+                          else "View issue" if issue else "View request"),
             footer_note="You're receiving this because you made a request on Plex.")
         return subject, html
 

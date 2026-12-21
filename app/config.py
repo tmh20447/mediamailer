@@ -209,6 +209,7 @@ DEFAULTS = {
         "enabled": False,
         "notify_on": ["MEDIA_APPROVED", "MEDIA_AVAILABLE", "MEDIA_DECLINED"],
         "bcc_admin": False,
+        "admin_copies": True,     # admins also get issue emails and pending/failed game requests
     },
     "inactivity": {
         "enabled": False,

@@ -34,6 +34,50 @@ _T = {
         "es": "Algo salió mal al procesar tu solicitud. Se ha avisado a un administrador.",
         "de": "Bei deiner Anfrage ist etwas schiefgelaufen. Ein Admin wurde benachrichtigt.",
         "fr": "Un problème est survenu lors du traitement de votre demande. Un administrateur a été prévenu."},
+    "Request updated": {
+        "es": "Solicitud actualizada", "de": "Anfrage geändert", "fr": "Demande modifiée"},
+    "Your pending request was updated.": {
+        "es": "Tu solicitud pendiente fue actualizada.", "de": "Deine ausstehende Anfrage wurde geändert.", "fr": "Votre demande en attente a été modifiée."},
+    "Requested for you": {
+        "es": "Solicitado para ti", "de": "Für dich angefragt", "fr": "Demandé pour vous"},
+    "This was requested for you automatically.": {
+        "es": "Esto se solicitó automáticamente para ti.", "de": "Das wurde automatisch für dich angefragt.", "fr": "Ceci a été demandé automatiquement pour vous."},
+    "New issue reported": {
+        "es": "Nuevo problema notificado", "de": "Neues Problem gemeldet", "fr": "Nouveau problème signalé"},
+    "{user} reported a problem with {media_title}.": {
+        "es": "{user} notificó un problema con {media_title}.", "de": "{user} hat ein Problem mit {media_title} gemeldet.", "fr": "{user} a signalé un problème avec {media_title}."},
+    "New comment on an issue": {
+        "es": "Nuevo comentario en un problema", "de": "Neuer Kommentar zu einem Problem", "fr": "Nouveau commentaire sur un problème"},
+    "{user} commented on the issue with {media_title}.": {
+        "es": "{user} comentó el problema con {media_title}.", "de": "{user} hat das Problem mit {media_title} kommentiert.", "fr": "{user} a commenté le problème avec {media_title}."},
+    "Issue resolved": {
+        "es": "Problema resuelto", "de": "Problem gelöst", "fr": "Problème résolu"},
+    "The issue with {media_title} was marked as resolved.": {
+        "es": "El problema con {media_title} se marcó como resuelto.", "de": "Das Problem mit {media_title} wurde als gelöst markiert.", "fr": "Le problème avec {media_title} a été marqué comme résolu."},
+    "Issue reopened": {
+        "es": "Problema reabierto", "de": "Problem wieder geöffnet", "fr": "Problème rouvert"},
+    "The issue with {media_title} was reopened.": {
+        "es": "El problema con {media_title} se reabrió.", "de": "Das Problem mit {media_title} wurde wieder geöffnet.", "fr": "Le problème avec {media_title} a été rouvert."},
+    "Game request received": {
+        "es": "Solicitud de juego recibida", "de": "Spielanfrage erhalten", "fr": "Demande de jeu reçue"},
+    "Your game request is pending approval.": {
+        "es": "Tu solicitud de juego está pendiente de aprobación.", "de": "Deine Spielanfrage wartet auf Freigabe.", "fr": "Votre demande de jeu est en attente de validation."},
+    "Game request approved!": {
+        "es": "¡Solicitud de juego aprobada!", "de": "Spielanfrage genehmigt!", "fr": "Demande de jeu acceptée !"},
+    "Your game request was approved and is being processed.": {
+        "es": "Tu solicitud de juego fue aprobada y se está procesando.", "de": "Deine Spielanfrage wurde genehmigt und wird bearbeitet.", "fr": "Votre demande de jeu a été acceptée et est en cours de traitement."},
+    "Your game is ready!": {
+        "es": "¡Tu juego está listo!", "de": "Dein Spiel ist da!", "fr": "Votre jeu est prêt !"},
+    "Your requested game is now available.": {
+        "es": "El juego que pediste ya está disponible.", "de": "Dein angefragtes Spiel ist jetzt verfügbar.", "fr": "Le jeu demandé est maintenant disponible."},
+    "Game request declined": {
+        "es": "Solicitud de juego rechazada", "de": "Spielanfrage abgelehnt", "fr": "Demande de jeu refusée"},
+    "Unfortunately your game request was declined.": {
+        "es": "Lo sentimos, tu solicitud de juego fue rechazada.", "de": "Leider wurde deine Spielanfrage abgelehnt.", "fr": "Malheureusement, votre demande de jeu a été refusée."},
+    "Game request failed": {
+        "es": "La solicitud de juego falló", "de": "Spielanfrage fehlgeschlagen", "fr": "Échec de la demande de jeu"},
+    "Something went wrong processing your game request.": {
+        "es": "Algo salió mal al procesar tu solicitud de juego.", "de": "Bei deiner Spielanfrage ist etwas schiefgelaufen.", "fr": "Un problème est survenu lors du traitement de votre demande de jeu."},
     "New on {server_name}: {show} {ep_label}": {
         "es": "Nuevo en {server_name}: {show} {ep_label}", "de": "Neu auf {server_name}: {show} {ep_label}", "fr": "Nouveau sur {server_name} : {show} {ep_label}"},
     "{show} — {ep_label} just landed 📺": {

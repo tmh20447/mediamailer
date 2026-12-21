@@ -60,6 +60,27 @@ class Overseerr:
             skip += 100
         return out[:limit]
 
+    def request(self, request_id):
+        return self._get(f"/request/{int(request_id)}")
+
+    def software_requests(self, limit: int = 500):
+        """SeerrNG game/software requests, newest first ([] on other Seerr versions)."""
+        out, skip = [], 0
+        while len(out) < limit:
+            try:
+                data = self._get("/request/software/status", take=100, skip=skip)
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code in (400, 404):
+                    return out
+                raise
+            rows = data.get("results") or []
+            out.extend(r["request"] | {"status": r.get("status") or r["request"].get("status")}
+                       for r in rows if r.get("request"))
+            skip += 100
+            if not rows or (data.get("pageInfo") or {}).get("page", 1) >= (data.get("pageInfo") or {}).get("pages", 1):
+                break
+        return out[:limit]
+
     def user_email_map(self):
         """plexUsername/displayName -> email"""
         m = {}

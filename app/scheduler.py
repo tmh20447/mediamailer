@@ -5,7 +5,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from . import config, db
 from .jobs import (arr_jobs, digest, follows, forgotten, health, inactivity, reports,
-                   status_monitor, unraid_mon, welcome, wrapped)
+                   requests_notify, status_monitor, unraid_mon, welcome, wrapped)
 
 scheduler = BackgroundScheduler()
 
@@ -95,6 +95,12 @@ def reschedule():
         scheduler.add_job(lambda: forgotten.run(_cfg()),
                           CronTrigger(hour=int(fg.get("check_hour", 10)), minute=20),
                           id="forgotten", name="Forgotten-request reminders")
+
+    rq = cfg["requests"]
+    if (rq["enabled"] and cfg["overseerr"].get("url") and cfg["overseerr"].get("api_key")
+            and any(c.startswith("SOFTWARE_") for c in rq["notify_on"])):
+        scheduler.add_job(lambda: requests_notify.software_check(_cfg()), IntervalTrigger(minutes=5),
+                          id="software_requests", name="Game request check")
 
     um = cfg["unraid_mon"]
     if um["parity_enabled"] or um["disk_enabled"]:

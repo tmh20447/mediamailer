@@ -514,10 +514,13 @@ rest_command:
     <div class="section-title">Overseerr request emails</div>
     <div class="card">
       <label class="check"><input type="checkbox" class="tgl" name="requests_enabled" {{ 'checked' if cfg.requests.enabled }}> <strong>Enable request update emails</strong></label>
-      <label>Notify requester on:</label>
-      {% for val, label in [('MEDIA_PENDING','Request submitted'), ('MEDIA_APPROVED','Approved'), ('MEDIA_AUTO_APPROVED','Auto-approved'), ('MEDIA_AVAILABLE','Available to watch'), ('MEDIA_DECLINED','Declined'), ('MEDIA_FAILED','Failed')] %}
-        <label class="check"><input type="checkbox" name="requests_notify_on" value="{{ val }}" {{ 'checked' if val in cfg.requests.notify_on }}> {{ label }}</label>
+      {% for group in ['Requests', 'Issues', 'Games & software'] %}
+      <label>{{ group }}{% if group == 'Games & software' %} <span class="muted">— SeerrNG only, checked every 5 minutes</span>{% endif %}</label>
+      {% for e in request_emails if e.group == group %}
+        <label class="check"><input type="checkbox" name="requests_notify_on" value="{{ e.enable[2] }}" {{ 'checked' if e.enable[2] in cfg.requests.notify_on }}> {{ e.label }}</label>
       {% endfor %}
+      {% endfor %}
+      <label class="check"><input type="checkbox" name="requests_admin_copies" {{ 'checked' if cfg.requests.admin_copies }}> Also email admins about issues and about pending or failed game requests</label>
       <label class="check"><input type="checkbox" name="requests_bcc_admin" {{ 'checked' if cfg.requests.bcc_admin }}> BCC admins on request emails</label>
       <div class="grid" style="margin-top:10px;">
         <div><label>Also relay Seerr webhooks to {{ '(saved)' if cfg.requests.forward_url }} <span class="muted">— e.g. your Home Assistant webhook URL</span></label>

@@ -186,7 +186,8 @@ async def wizard_save(section: str, request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
     return templates.TemplateResponse(request, "settings.html", ctx(
-        request, "settings", saved=saved, images=mailer.list_images()))
+        request, "settings", saved=saved, images=mailer.list_images(),
+        request_emails=[e for e in emailmeta.CATALOG if e["kind"] == "request"]))
 
 
 @app.get("/digests", response_class=HTMLResponse)
@@ -855,6 +856,7 @@ async def save_settings(request: Request):
         enabled=fb("requests_enabled"),
         notify_on=form.getlist("requests_notify_on") or cfg["requests"]["notify_on"],
         bcc_admin=fb("requests_bcc_admin"),
+        admin_copies=fb("requests_admin_copies"),
     )
     cfg["inactivity"].update(
         enabled=fb("inactivity_enabled"),

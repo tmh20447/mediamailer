@@ -23,6 +23,28 @@ REQUEST_STATUSES = [
     ("MEDIA_FAILED", "Failed", "Request failed",
      "Something went wrong processing your request. An admin has been notified.",
      "#e53935"),
+    ("MEDIA_PENDING_UPDATED", "Updated", "Request updated",
+     "Your pending request was updated.", "#eab308"),
+    ("MEDIA_AUTO_REQUESTED", "Auto-requested", "Requested for you",
+     "This was requested for you automatically.", "#6366f1"),
+    ("ISSUE_CREATED", "Issue reported", "New issue reported",
+     "{user} reported a problem with {media_title}.", "#eab308"),
+    ("ISSUE_COMMENT", "Issue comment", "New comment on an issue",
+     "{user} commented on the issue with {media_title}.", "#6366f1"),
+    ("ISSUE_RESOLVED", "Issue resolved", "Issue resolved",
+     "The issue with {media_title} was marked as resolved.", "#4caf50"),
+    ("ISSUE_REOPENED", "Issue reopened", "Issue reopened",
+     "The issue with {media_title} was reopened.", "#eab308"),
+    ("SOFTWARE_PENDING", "Game pending", "Game request received",
+     "Your game request is pending approval.", "#eab308"),
+    ("SOFTWARE_APPROVED", "Game approved", "Game request approved!",
+     "Your game request was approved and is being processed.", "#4caf50"),
+    ("SOFTWARE_AVAILABLE", "Game available", "Your game is ready!",
+     "Your requested game is now available.", "#4caf50"),
+    ("SOFTWARE_DECLINED", "Game declined", "Game request declined",
+     "Unfortunately your game request was declined.", "#e53935"),
+    ("SOFTWARE_FAILED", "Game failed", "Game request failed",
+     "Something went wrong processing your game request.", "#e53935"),
 ]
 BADGE = {s[0]: s[4] for s in REQUEST_STATUSES}
 
@@ -61,7 +83,7 @@ KINDS = [
     {
         "kind": "request", "label": "Request updates",
         "desc": "sent when Overseerr reports a request status change",
-        "placeholders": ["{server_name}", "{media_title}", "{headline}"],
+        "placeholders": ["{server_name}", "{media_title}", "{headline}", "{user}"],
         "fields": _request_fields(),
         "note": ("If you customize a status message here, it replaces the text "
                  "Overseerr sends in the webhook. Leave a field at its default "
@@ -280,7 +302,7 @@ for _k in KINDS:
             _k["fields"].append(_f(f"{_code}_subject", "Subject line",
                                    ("email_texts", "request", f"{_code}_subject"),
                                    default="{headline} — {media_title}"))
-        _k["placeholders"] = ["{server_name}", "{media_title}", "{headline}"]
+        _k["placeholders"] = ["{server_name}", "{media_title}", "{headline}", "{user}"]
 
 _BY_KIND.clear()
 _BY_KIND.update({k["kind"]: k for k in KINDS})
@@ -302,7 +324,37 @@ REQUEST_INFO = {
     "MEDIA_AVAILABLE": ("Request done — now available", "when the requested title lands and is ready to watch"),
     "MEDIA_DECLINED": ("Request declined", "when a request is declined"),
     "MEDIA_FAILED": ("Request failed", "when Seerr/Overseerr could not process a request"),
+    "MEDIA_PENDING_UPDATED": ("Request updated", "when a request that is still pending gets changed"),
+    "MEDIA_AUTO_REQUESTED": ("Auto-requested", "when Seerr requests something for them automatically, e.g. from their watchlist"),
+    "ISSUE_CREATED": ("Issue reported", "sent to admins when someone reports a problem with a title"),
+    "ISSUE_COMMENT": ("Issue comment", "sent to the person who reported the issue, and admins, when someone else comments"),
+    "ISSUE_RESOLVED": ("Issue resolved", "sent to the person who reported the issue, and admins"),
+    "ISSUE_REOPENED": ("Issue reopened", "sent to the person who reported the issue, and admins"),
+    "SOFTWARE_PENDING": ("Game request received", "when someone requests a game or software"),
+    "SOFTWARE_APPROVED": ("Game request approved", "when their game or software request is approved"),
+    "SOFTWARE_AVAILABLE": ("Game request done — now available", "when the requested game or software is ready"),
+    "SOFTWARE_DECLINED": ("Game request declined", "when their game or software request is declined"),
+    "SOFTWARE_FAILED": ("Game request failed", "when their game or software request fails"),
 }
+
+
+def _request_entry(code: str, label: str) -> dict:
+    label, desc = REQUEST_INFO.get(code, (label, ""))
+    group = ("Issues" if code.startswith("ISSUE_")
+             else "Games & software" if code.startswith("SOFTWARE_") else "Requests")
+    note = ("A customized message replaces the text Seerr sends in the webhook; leave it at "
+            "the default to use Seerr's own text.")
+    if group == "Issues":
+        note = "The report or comment itself is quoted below your message."
+    elif group == "Games & software":
+        note = "SeerrNG only. It doesn't send these to webhooks, so MediaMailer checks its API every 5 minutes."
+    elif code == "MEDIA_AUTO_REQUESTED":
+        note = ("Replaces the pending or auto-approved email for requests Seerr made by itself. "
+                "Needs the Seerr URL and API key.")
+    return _entry(f"request_{code}", group, label,
+                  desc if group == "Issues" else "sent to the requester " + desc, "request",
+                  [f"{code}_subject", f"{code}_headline", f"{code}_message"],
+                  enable=("requests", "notify_on", code), note=note)
 
 
 def _entry(eid, group, label, desc, kind, keys, enable=None, note=""):
@@ -323,14 +375,7 @@ CATALOG = [
            enable=("status_monitor", "send_recovery"),
            note="The heading uses the subject line."),
 ]
-for _code, _l, _h, _m, _c in REQUEST_STATUSES:
-    _lbl, _d = REQUEST_INFO.get(_code, (_l, ""))
-    CATALOG.append(_entry(f"request_{_code}", "Requests", _lbl,
-                          "sent to the requester " + _d, "request",
-                          [f"{_code}_subject", f"{_code}_headline", f"{_code}_message"],
-                          enable=("requests", "notify_on", _code),
-                          note="A customized message replaces the text Seerr sends in the "
-                               "webhook; leave it at the default to use Seerr's own text."))
+CATALOG += [_request_entry(s[0], s[1]) for s in REQUEST_STATUSES]
 CATALOG += [
     _entry("welcome", "People", "Welcome", "sent once when a new user gets access",
            "welcome", ["subject", "title", "message"], enable=("welcome", "enabled")),

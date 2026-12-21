@@ -162,7 +162,7 @@ def resolve_inline_images(cfg: dict, html: str) -> str:
 
 
 # Event-driven emails that may wait for quiet hours / be combined into one.
-DEFERRABLE = {"request", "follow"}
+DEFERRABLE = {"request", "issue", "follow"}
 # Codes that mean "this address will never work", not "try later".
 HARD_BOUNCE_CODES = {550, 551, 553, 554}
 

@@ -2,6 +2,20 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-20
+
+### Added
+- The rest of SeerrNG's notification types, each with its own editable email, translations and on/off switch. New types are off until you tick them:
+  - **Requests**: request updated, and auto-requested (such as from a watchlist).
+  - **Issues**: reported, commented on, resolved and reopened. They go to admins, plus the person who reported the issue for everything after the report. The author of a comment isn't emailed about it.
+  - **Games & software** (SeerrNG): pending, approved, available, declined and failed. SeerrNG doesn't send these to webhooks, so MediaMailer checks its API every 5 minutes.
+- "Also email admins about issues and about pending or failed game requests" setting, on by default.
+- `{user}` placeholder in request, issue and game emails.
+- 4K requests show their quality in the email.
+
+### Fixed
+- Emails for music, book and comic requests now link to Seerr's requests page instead of having no link.
+
 ## [1.7.0] - 2026-12-20
 
 ### Added

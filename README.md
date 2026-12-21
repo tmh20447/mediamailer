@@ -24,7 +24,9 @@ Screenshots use made-up demo data.
 ## What it sends
 
 - **Recently-added digests**: a scheduled newsletter of new movies, shows and books, with posters. Past issues are kept in a browsable archive.
-- **Request updates**: tells users when something they requested in Overseerr/Jellyseerr/Seerr is available.
+- **Request updates**: every Overseerr/Jellyseerr/Seerr/SeerrNG request event: pending, updated, auto-requested, approved, auto-approved, available, declined and failed.
+- **Issue updates**: reported, commented on, resolved and reopened, to the reporter and admins.
+- **Game and software requests** (SeerrNG): pending, approved, available, declined and failed.
 - **New-episode alerts**: for shows a user follows.
 - **"Forgotten" reminders**: titles in your library a user started or might like but never finished.
 - **New books**: from Audiobookshelf, Kavita or a Readarr-compatible book manager.
@@ -143,6 +145,10 @@ A header login is only accepted when the secret matches **and** the request come
 ### Request webhooks
 
 In Overseerr/Jellyseerr/Seerr, add a webhook notification pointing at `http://<server-ip>:8484/webhook/overseerr` and put the **Webhook secret** from MediaMailer's settings in the Authorization header. Without a secret, MediaMailer only accepts webhooks from private (LAN/Docker) addresses.
+
+Tick every notification type in Seerr's webhook settings, then choose which emails to send in MediaMailer (Settings → Overseerr request emails, or the Emails page).
+
+Seerr doesn't send everything to webhooks, so two groups also need the Seerr URL and API key in MediaMailer: auto-requested titles, and SeerrNG's game/software requests (checked every 5 minutes). Two SeerrNG emails can only come from SeerrNG itself, because it doesn't share them: password resets, and "a title you follow is now available".
 
 ## Security notes
 
