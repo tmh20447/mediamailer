@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% set n = sys_names() %}
 <div class="page-head"><div><h1>Follows</h1><p>Shows and authors your users follow for new-release emails.</p></div></div>
   <div class="card">
     <h2>Followed shows <span class="hint">email a user when a new episode of their show lands on the server</span></h2>
@@ -10,7 +11,7 @@
       <select name="username" style="max-width:220px;">
         {% for u in users %}<option value="{{ u.username }}">{{ u.friendly_name }} ({{ u.username }})</option>{% endfor %}
       </select>
-      <input type="text" name="show_title" placeholder="Show title exactly as it appears in Plex" style="max-width:320px;">
+      <input type="text" name="show_title" placeholder="Show title exactly as it appears in {{ n.server_or }}" style="max-width:320px;">
       <button class="btn small">Add follow</button>
     </form>
     {% if follows %}
@@ -27,7 +28,7 @@
       {% endfor %}
     </table>
     {% else %}
-    <p class="muted">No follows yet. Add one above — the show title must match the Plex show name.</p>
+    <p class="muted">No follows yet. Add one above — the show title must match the name in {{ n.server_or }}.</p>
     {% endif %}
   </div>
 {% endblock %}

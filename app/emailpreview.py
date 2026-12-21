@@ -7,6 +7,7 @@ so the editor can preview unsaved changes by passing a modified cfg copy.
 from datetime import datetime
 
 from . import emailmeta, mailer, media, posters
+from .names import names
 
 NAME = "Alex"
 
@@ -15,8 +16,9 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
     e = emailmeta.catalog_entry(eid)
     if not e:
         raise KeyError(eid)
-    sn = cfg.get("server_name", "Plex")
+    sn = cfg.get("server_name", "Media Server")
     theme = emailmeta.theme_for(cfg, eid)
+    app_name = names(cfg)["server"] or "Media server"
 
     def T(kind, key, **v):
         return emailmeta.text(cfg, kind, key, **v)
@@ -41,7 +43,7 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
         html = mailer.render(
             "request.html", server_name=sn, theme=theme, headline=headline,
             media_title=media_title, status_label=headline, year="" if game else "2024",
-            badge_color=emailmeta.BADGE.get(code, "#6366f1"),
+            badge_color=emailmeta.BADGE.get(code),
             message=T("request", f"{code}_message", media_title=media_title, headline=headline, user="Sam"),
             quote="The audio drops out about 40 minutes in." if issue else "",
             poster=posters.cdn(cfg, info.get("poster", ""), "poster"),
@@ -62,7 +64,7 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
             f"{eid}.html", server_name=sn, theme=theme, friendly_name=NAME,
             title=T(eid, "title", friendly_name=NAME),
             message=T(eid, "message", friendly_name=NAME), prefs_url="#",
-            footer_note=("You're receiving this because you were just given access to this Plex server."
+            footer_note=(f"You're receiving this because you were just given access to {sn}."
                          if eid == "welcome" else "Access notice."))
         return subject, html
 
@@ -74,7 +76,7 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
             title=T("inactivity", "title", friendly_name=NAME),
             message=T("inactivity", "message", friendly_name=NAME, last_seen=seen),
             last_seen_human=seen,
-            footer_note="You're receiving this because you have access to this Plex server.")
+            footer_note=f"You're receiving this because you have access to {sn}.")
         return subject, html
 
     if eid == "forgotten":
@@ -146,16 +148,16 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
                                 {"cols": ["Severance S2", "sam", "2026-10-09"]}],
                        "footer": "Totals — approved: 41, available: 38, all-time: 52"},
                       {"title": "Uptime (last 7 days)", "headers": ["Service", "Uptime", "Outages"],
-                       "rows": [{"cols": ["public", "99.94%", "1"]}, {"cols": ["Plex", "100.00%", "0"]}]}],
+                       "rows": [{"cols": ["public", "99.94%", "1"]}, {"cols": [app_name, "100.00%", "0"]}]}],
             footer_note="Admin report from MediaMailer.")
         return subject, html
 
     if eid == "admin_alert":
-        headline = "Plex appears to be DOWN ⚠️"
+        headline = f"{app_name} appears to be DOWN ⚠️"
         subject = T("admin_alert", "subject", headline=headline)
         html = mailer.render(
             "admin_alert.html", server_name=sn, theme=theme, headline=headline,
-            detail="Plex did not respond to a health check.", recovered=False,
+            detail=f"{app_name} did not respond to a health check.", recovered=False,
             checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             footer_note="Admin alert from MediaMailer.")
         return subject, html

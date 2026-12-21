@@ -3,9 +3,9 @@
 Every step is a list of options, so nothing assumes a particular media server.
 To support another service, add an option here; the page is drawn from this file.
 """
-from . import config, emailmeta
+from . import config, emailmeta, themes
 from .integrations import registry
-from .media import server_type
+from .media import has_server, server_type
 
 
 def _f(path, label, placeholder="", kind="text", param=None):
@@ -44,7 +44,7 @@ def _seerr(oid, label, blurb, events):
               "The API key is in Settings → General. Then add the webhook: Settings → Notifications → "
               "Webhook, set the URL to {hook}/webhook/overseerr, and tick " + events + ". If you set a secret below, "
               "put the same value in the webhook's Authorization header.",
-              test="overseerr", fields=[
+              test="overseerr", sets={"overseerr.flavor": oid}, fields=[
                   _f("overseerr.url", f"{label} URL", "http://192.168.1.10:5055"),
                   _f("overseerr.api_key", "API key"),
                   _f("overseerr.public_url", "Address your users open (optional)", "https://requests.example.com"),
@@ -151,12 +151,17 @@ STEPS = [
               "smtp-relay.brevo.com"),
         _mail("other", "Another provider", "any SMTP server"),
     ]},
+    {"id": "look", "title": "Look", "lead": "Colors for this app and your emails. You can change them separately in Settings.",
+     "options": [_o(t["id"], t["label"], swatch=[t["bg"], t["card"], t["accent"]], sets={
+         "app.theme": t["id"], "email_theme.accent": t["accent"], "email_theme.bg": t["bg"],
+         "email_theme.card_bg": t["card"]}) for t in themes.swatches()]},
     {"id": "emails", "title": "Emails", "lead": "What should MediaMailer send? You can change the wording and times later."},
     {"id": "try", "title": "Try it", "lead": "Send yourself a sample email."},
 ]
 _BY_ID = {s["id"]: s for s in STEPS}
 OPTIONAL = {"smtp.username", "smtp.password", "smtp.from_name"}   # a local relay needs no login
 SERVER_LABELS = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "silo": "Silo", "none": "Media"}
+DEFAULT_NAME = "Media Server"
 REQUEST_DEFAULTS = ["MEDIA_APPROVED", "MEDIA_AVAILABLE", "MEDIA_DECLINED"]
 # id, label, when it's sent, config switch (or prefix of request event codes)
 EMAILS = [
@@ -188,17 +193,13 @@ def options(step: dict, cfg: dict) -> list[dict]:
     return step.get("options") or (step.get("by_server") or {}).get(server_type(cfg), [])
 
 
-def has_server(cfg: dict) -> bool:
-    if server_type(cfg) == "plex":
-        return bool(cfg["plex"].get("token"))
-    return bool(cfg["media_server"].get("url") and cfg["media_server"].get("api_key"))
-
-
 def _picked(cfg: dict) -> dict:
     """What an earlier run (or Settings) already chose. Empty = nothing is assumed."""
     st, smtp = server_type(cfg), cfg["smtp"]
     out = {"server": st if st == "none" or has_server(cfg) else "",
-           "requests": "ombi" if (cfg.get("ombi") or {}).get("url") else "seerr" if cfg["overseerr"].get("url") else "",
+           "requests": (cfg["overseerr"].get("flavor") or "seerr") if cfg["overseerr"].get("url")
+           else "ombi" if (cfg.get("ombi") or {}).get("url") else "",
+           "look": cfg["app"].get("theme") or themes.DEFAULT,
            "mail": next((o["id"] for o in _BY_ID["mail"]["options"]
                          if o["preset"].get("smtp.host") == smtp["host"]), "other") if smtp["host"] else ""}
     provider = (cfg.get("watch_history") or {}).get("provider") or "auto"
@@ -252,7 +253,7 @@ def state(cfg: dict) -> dict:
                         saved.append(f["path"])
                 else:
                     values[f["path"]] = "" if v in (None, "http://") else v
-    return {"steps": steps, "values": values, "saved": saved, "picked": _picked(cfg), "emails": _emails(cfg),
+    return {"css": themes.css(cfg["app"].get("theme")), "steps": steps, "values": values, "saved": saved, "picked": _picked(cfg), "emails": _emails(cfg),
             "server_name": cfg.get("server_name", ""), "admin_email": (cfg["admin"]["admin_emails"] or [""])[0]}
 
 
@@ -298,8 +299,8 @@ def save_step(cfg: dict, step_id: str, picks: list[dict]) -> str:
         if new != old_type:
             cfg.setdefault("watch_history", {}).update(provider="auto", url="", api_key="")
         # Swap default names that mention another server; leave names people typed alone.
-        if cfg.get("server_name") in SERVER_LABELS.values():
-            cfg["server_name"] = SERVER_LABELS[new]
+        if cfg.get("server_name") in (*SERVER_LABELS.values(), DEFAULT_NAME):
+            cfg["server_name"] = DEFAULT_NAME if new == "none" else SERVER_LABELS[new]
         if cfg["smtp"].get("from_name") in [f"{n} Server" for n in SERVER_LABELS.values()]:
             cfg["smtp"]["from_name"] = f"{SERVER_LABELS[new]} Server"
     return ""

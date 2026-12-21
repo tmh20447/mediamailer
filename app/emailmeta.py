@@ -7,6 +7,8 @@ cfg["email_texts"]. An empty/missing value means "use the default".
 Placeholders like {server_name} are substituted with simple string replace —
 unknown braces are left alone, so nothing here can crash a send.
 """
+import re
+
 from . import config
 
 REQUEST_STATUSES = [
@@ -26,11 +28,11 @@ REQUEST_STATUSES = [
     ("MEDIA_PENDING_UPDATED", "Updated", "Request updated",
      "Your pending request was updated.", "#eab308"),
     ("MEDIA_AUTO_REQUESTED", "Auto-requested", "Requested for you",
-     "This was requested for you automatically.", "#6366f1"),
+     "This was requested for you automatically.", ""),
     ("ISSUE_CREATED", "Issue reported", "New issue reported",
      "{user} reported a problem with {media_title}.", "#eab308"),
     ("ISSUE_COMMENT", "Issue comment", "New comment on an issue",
-     "{user} commented on the issue with {media_title}.", "#6366f1"),
+     "{user} commented on the issue with {media_title}.", ""),
     ("ISSUE_RESOLVED", "Issue resolved", "Issue resolved",
      "The issue with {media_title} was marked as resolved.", "#4caf50"),
     ("ISSUE_REOPENED", "Issue reopened", "Issue reopened",
@@ -72,7 +74,7 @@ KINDS = [
     {
         "kind": "welcome", "label": "Welcome",
         "desc": "sent once when a new user gets access to the server",
-        "placeholders": ["{server_name}", "{friendly_name}"],
+        "placeholders": ["{server_name}", "{friendly_name}", "{media_app}", "{request_app}"],
         "fields": [
             _f("subject", "Subject line", ("welcome", "subject")),
             _f("title", "Heading", ("email_texts", "welcome", "title"),
@@ -82,12 +84,12 @@ KINDS = [
     },
     {
         "kind": "request", "label": "Request updates",
-        "desc": "sent when Overseerr reports a request status change",
+        "desc": "sent when your request app reports a request status change",
         "placeholders": ["{server_name}", "{media_title}", "{headline}", "{user}"],
         "fields": _request_fields(),
         "note": ("If you customize a status message here, it replaces the text "
-                 "Overseerr sends in the webhook. Leave a field at its default "
-                 "to keep Overseerr's own message."),
+                 "your request app sends. Leave a field at its default "
+                 "to keep the app's own message."),
     },
     {
         "kind": "new_episode", "label": "Followed show — new episode",
@@ -131,7 +133,7 @@ KINDS = [
     {
         "kind": "inactivity", "label": "Inactivity warning",
         "desc": "nudge for users who haven't streamed in a while",
-        "placeholders": ["{server_name}", "{friendly_name}", "{last_seen}"],
+        "placeholders": ["{media_app}", "{server_name}", "{friendly_name}", "{last_seen}"],
         "fields": [
             _f("subject", "Subject line", ("inactivity", "subject")),
             _f("title", "Heading", ("email_texts", "inactivity", "title"),
@@ -193,13 +195,24 @@ _BY_KIND = {k["kind"]: k for k in KINDS}
 _FIELDS = {(k["kind"], f["key"]): f for k in KINDS for f in k["fields"]}
 
 
+# Defaults from before 1.8 that named Plex. They sit in saved settings of people who
+# never edited them, so read them as today's default.
+LEGACY = {
+    ("It looks like you haven't watched anything in a while. If you'd like to keep your access, "
+     "just fire up Plex and watch something!"): config.DEFAULTS["inactivity"]["message"],
+    ("You've been given access to {server_name}. Download the Plex app on your "
+     "TV, phone, or computer, sign in, and start watching. Want something we "
+     "don't have? Use the request site and it'll show up automatically."): config.DEFAULTS["welcome"]["message"],
+}
+
+
 def get_raw(cfg: dict, path: tuple) -> str | None:
     node = cfg
     for p in path:
         if not isinstance(node, dict) or p not in node:
             return None
         node = node[p]
-    return node if isinstance(node, str) and node.strip() else None
+    return LEGACY.get(node, node) if isinstance(node, str) and node.strip() else None
 
 
 def default_for(field: dict) -> str:
@@ -230,7 +243,16 @@ def is_customized(cfg: dict, kind: str, key: str) -> bool:
 
 def text(cfg: dict, kind: str, key: str, **vars) -> str:
     out = effective(cfg, kind, key)
-    vars.setdefault("server_name", cfg.get("server_name", "Plex"))
+    if "{media_app}" in out or "{request_app}" in out:
+        from .names import names
+        n = names(cfg)
+        if not is_customized(cfg, kind, key):
+            # Our own text: leave out sentences about things that aren't set up.
+            missing = [p for p, ok in (("{media_app}", n["server"]), ("{request_app}", n["requests"])) if not ok]
+            out = " ".join(x for x in re.split(r"(?<=[.!?])\s+", out) if not any(p in x for p in missing))
+        vars.setdefault("media_app", n["server_or"])
+        vars.setdefault("request_app", n["requests_or"])
+    vars.setdefault("server_name", cfg.get("server_name", "Media Server"))
     for k, v in vars.items():
         out = out.replace("{" + k + "}", str(v))
     return out
@@ -323,9 +345,9 @@ REQUEST_INFO = {
     "MEDIA_AUTO_APPROVED": ("Request auto-approved", "when a request is approved automatically"),
     "MEDIA_AVAILABLE": ("Request done — now available", "when the requested title lands and is ready to watch"),
     "MEDIA_DECLINED": ("Request declined", "when a request is declined"),
-    "MEDIA_FAILED": ("Request failed", "when Seerr/Overseerr could not process a request"),
+    "MEDIA_FAILED": ("Request failed", "when the request app could not process a request"),
     "MEDIA_PENDING_UPDATED": ("Request updated", "when a request that is still pending gets changed"),
-    "MEDIA_AUTO_REQUESTED": ("Auto-requested", "when Seerr requests something for them automatically, e.g. from their watchlist"),
+    "MEDIA_AUTO_REQUESTED": ("Auto-requested", "when the request app asks for something on their behalf, e.g. from their watchlist"),
     "ISSUE_CREATED": ("Issue reported", "sent to admins when someone reports a problem with a title"),
     "ISSUE_COMMENT": ("Issue comment", "sent to the person who reported the issue, and admins, when someone else comments"),
     "ISSUE_RESOLVED": ("Issue resolved", "sent to the person who reported the issue, and admins"),
@@ -342,15 +364,15 @@ def _request_entry(code: str, label: str) -> dict:
     label, desc = REQUEST_INFO.get(code, (label, ""))
     group = ("Issues" if code.startswith("ISSUE_")
              else "Games & software" if code.startswith("SOFTWARE_") else "Requests")
-    note = ("A customized message replaces the text Seerr sends in the webhook; leave it at "
-            "the default to use Seerr's own text.")
+    note = ("A customized message replaces the text your request app sends; leave it at "
+            "the default to use the app's own text.")
     if group == "Issues":
         note = "The report or comment itself is quoted below your message."
     elif group == "Games & software":
         note = "SeerrNG only. It doesn't send these to webhooks, so MediaMailer checks its API every 5 minutes."
     elif code == "MEDIA_AUTO_REQUESTED":
-        note = ("Replaces the pending or auto-approved email for requests Seerr made by itself. "
-                "Needs the Seerr URL and API key.")
+        note = ("Replaces the pending or auto-approved email for requests the app made by itself. "
+                "Needs its URL and API key.")
     return _entry(f"request_{code}", group, label,
                   desc if group == "Issues" else "sent to the requester " + desc, "request",
                   [f"{code}_subject", f"{code}_headline", f"{code}_message"],
@@ -476,7 +498,7 @@ def set_style(cfg: dict, eid: str, values: dict) -> None:
 def theme_for(cfg: dict, eid: str) -> dict:
     """Global email theme with this email's own overrides applied."""
     t = dict(cfg.get("email_theme") or {})
-    sn = cfg.get("server_name", "Plex")
+    sn = cfg.get("server_name", "Media Server")
     for k, v in style_for(cfg, eid).items():
         if v:
             t[k] = v.replace("{server_name}", sn) if k in (

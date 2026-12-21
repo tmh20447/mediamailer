@@ -39,7 +39,7 @@ def calendar_run(cfg: dict, force: bool = False) -> dict:
 
     episodes.sort(key=lambda x: x["date"])
     movies.sort(key=lambda x: x["date"])
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
 
     cal_subject = emailmeta.text(cfg, "calendar", "subject")
     cal_title = emailmeta.text(cfg, "calendar", "title")
@@ -84,7 +84,7 @@ def failed_check(cfg: dict) -> dict:
     if not fresh:
         return {"problems": len(problems), "new": 0}
 
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     # build the HTML list as Markup so Jinja's autoescape keeps the tags but still escapes titles
     from markupsafe import Markup
     detail = Markup("<br>").join(

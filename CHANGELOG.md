@@ -12,6 +12,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - "Also email admins about issues and about pending or failed game requests" setting, on by default.
 - `{user}` placeholder in request, issue and game emails.
 - 4K requests show their quality in the email.
+- **Themes** for the app and for emails: OLED silver, OLED amber, and the colors of Seerr, SeerrNG, RomM, Tautulli, Plex, Silo, Emby and Jellyfin. Pick one during setup or in Settings.
+- **Help** page: a setup walkthrough that tracks what's done, and a searchable FAQ. Both are written for the services you've connected.
+- **What's new** page: every version and its notes.
+- `{media_app}` and `{request_app}` placeholders in the welcome and inactivity emails.
 - "None" as a media server, for sending only request, book, music or game emails.
 
 ### Changed
@@ -21,12 +25,17 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - **Requests**: SeerrNG, Seerr, Overseerr, Jellyseerr, Ombi or none, with the webhook address to use.
   - **Other apps**: 16 optional apps for releases, books, music, games, users and monitoring.
   - **Mail**: presets for Gmail, iCloud, Yahoo, Fastmail and Brevo, or any SMTP server.
+  - **Look**: pick a theme.
   - **Emails**: choose what to send before you finish.
+- The default look is now OLED black with a silver accent. The app switches when you update; to go back, pick OLED amber in Settings. Email colors you already have stay as they are.
+- Wording follows what you've set up. Emails and pages name your own media server, request app and watch history source, and the default welcome and inactivity emails leave out sentences about services you don't use. Texts you've customized are untouched.
 - Skipped steps are marked as skipped instead of done.
 - "Watch on Plex" buttons in request emails name your own media server.
 - The Overview page's connection list only shows services that fit your setup.
 
 ### Fixed
+- The Stats page no longer crashes when Tautulli or another history source can't be reached.
+- Button text in request emails is readable on light accent colors.
 - Admin alerts no longer report Plex as down when your media server isn't Plex.
 - Emails for music, book and comic requests now link to Seerr's requests page instead of having no link.
 

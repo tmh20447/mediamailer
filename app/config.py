@@ -95,6 +95,7 @@ DEFAULTS = {
     "app": {
         "base_url": "",           # external URL of this app (optional, for links)
         "sidebar_logo": "",       # "" = same as the email logo, "mediamailer" = app icon, or an uploaded file
+        "theme": "oled",          # app colors, see themes.py
         "archive_domain": "",     # e.g. newsletters.example.com — public-only host
         "timezone": os.environ.get("TZ", "America/New_York"),
     },
@@ -105,7 +106,7 @@ DEFAULTS = {
         "password": "",
         "use_tls": True,          # STARTTLS
         "use_ssl": False,         # implicit SSL (port 465)
-        "from_name": "Plex Server",
+        "from_name": "Media Server",
         "from_email": "",
     },
     "plex": {
@@ -120,6 +121,7 @@ DEFAULTS = {
         "url": "",                # e.g. http://192.168.1.10:5055
         "api_key": "",
         "webhook_secret": "",     # optional shared secret checked on webhook
+        "flavor": "",             # seerrng | seerr | overseerr | jellyseerr: only changes what it's called
         "public_url": "",         # address users open, for links in emails
     },
     "shelfarr": {
@@ -182,11 +184,11 @@ DEFAULTS = {
         "api_secret": "",
     },
     "email_theme": {
-        "accent": "#6366f1",
+        "accent": "#c8ccd2",
         "header_title": "",       # empty = server name
         "footer_text": "",
-        "bg": "#111827",
-        "card_bg": "#1f2937",
+        "bg": "#000000",
+        "card_bg": "#0a0a0a",
         "logo_image": "",         # filename in /config/images, embedded inline
         "header_align": "left",   # left | center | right
     },
@@ -218,7 +220,7 @@ DEFAULTS = {
         "resend_every_days": 7,   # don't spam: min days between warnings per user
         "remove_after_days": 0,   # 0 = never auto-flag; N = flag for removal in UI
         "subject": "We miss you on {server_name}!",
-        "message": "It looks like you haven't watched anything in a while. If you'd like to keep your access, just fire up Plex and watch something!",
+        "message": "It looks like you haven't watched anything in a while. If you'd like to keep your access, just open {media_app} and watch something!",
         "exempt_users": [],       # usernames to skip
     },
     "api": {"tokens": []},      # [{name, hash (sha256), created, id}]
@@ -296,9 +298,9 @@ DEFAULTS = {
     "welcome": {
         "enabled": False,
         "subject": "Welcome to {server_name}!",
-        "message": ("You've been given access to {server_name}. Download the Plex app on your "
-                    "TV, phone, or computer, sign in, and start watching. Want something we "
-                    "don't have? Use the request site and it'll show up automatically."),
+        "message": ("You've been given access to {server_name}. Download the {media_app} app on your "
+                    "TV, phone, or computer, sign in, and start watching. If something's missing, "
+                    "ask for it on {request_app} and it'll show up automatically."),
     },
     "wrapped": {
         "enabled": False,
@@ -318,7 +320,7 @@ DEFAULTS = {
     "status_monitor": {
         "enabled": False,
         "external_url": "",       # e.g. https://plex.example.com  (Cloudflare-fronted)
-        "external_name": "Plex",
+        "external_name": "",
         "fails_before_notice": 2,
         "check_interval_min": 2,
         "notify_users": True,
@@ -357,7 +359,7 @@ DEFAULTS = {
         "message": ("Due to inactivity, your access to {server_name} has been removed. "
                     "If you'd like back in, just reply to this email."),
     },
-    "server_name": "Plex",
+    "server_name": "Media Server",
     "language": "en",             # language of default email texts: en, es, de, fr
     "email_texts": {},            # per-kind custom text overrides (see emailmeta.py)
     "user_overrides": {},         # username -> {"email": ..., "digest": bool, "inactivity": bool}

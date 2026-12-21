@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
+{% set n = sys_names() %}
 <div class="page-head">
   <div>
     <h1>Server</h1>
-    <p class="muted">Live view of Plex, Seerr, Sonarr/Radarr and your server. Refreshes every 30 seconds.</p>
+    <p class="muted">Live view of {{ (n.sources or ['your services']) | join(', ') }} and your server. Refreshes every 30 seconds.</p>
   </div>
   <div class="actions" style="margin:0">
-    <button class="btn secondary small" onclick="action('/action/plex-scan', null, this)">Rescan Plex libraries</button>
+    {% if n.server == 'Plex' %}<button class="btn secondary small" onclick="action('/action/plex-scan', null, this)">Rescan Plex libraries</button>{% endif %}
     <button class="btn secondary small" onclick="loadAll()">Refresh now</button>
   </div>
 </div>
@@ -22,7 +23,7 @@
 <div class="card"><h2>Now playing <span class="hint" id="h-activity"></span></h2><div id="p-activity" class="loading">Loading…</div></div>
 
 <div class="card"><h2>Requests waiting on you <span class="hint" id="h-requests"></span>
-  <a class="hint" href="{{ seerr_url }}/requests" target="_blank" rel="noopener">open Seerr ↗</a></h2>
+  <a class="hint" href="{{ seerr_url }}/requests" target="_blank" rel="noopener">open {{ n.requests_or }} ↗</a></h2>
   <div id="p-requests" class="loading">Loading…</div></div>
 
 <div class="two-col">
@@ -37,7 +38,7 @@
   <div class="card"><h2>Server storage</h2><div id="p-storage" class="loading">Loading…</div></div>
 </div>
 
-<div class="card"><h2>Who's been watching <span class="hint">from Tautulli</span></h2><div id="p-users" class="loading">Loading…</div></div>
+<div class="card"><h2>Who's been watching <span class="hint">from {{ n.history_or }}</span></h2><div id="p-users" class="loading">Loading…</div></div>
 
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -80,7 +81,7 @@ const R = {
       </div>`).join('') + '</div>';
   },
   requests(el, d) {
-    if (!d.configured) return notSet(el, 'Seerr');
+    if (!d.configured) return notSet(el, {{ n.requests_or | tojson }});
     const c = d.counts || {};
     document.getElementById('k-pending').textContent = c.pending ?? 0;
     document.getElementById('h-requests').textContent = `${c.total ?? 0} total · ${c.processing ?? 0} processing · ${c.available ?? 0} available · ${c.declined ?? 0} declined`;
@@ -130,7 +131,7 @@ const R = {
       <div class="ptitle">${esc(i.title)}</div><div class="muted small">${esc(i.library)} · ${ago(i.added)}</div></div>`).join('') + '</div>';
   },
   libraries(el, d) {
-    if (!d.configured) return notSet(el, 'Tautulli');
+    if (!d.configured) return notSet(el, {{ (n.history if n.type == 'plex' and n.history else 'Tautulli' if n.type == 'plex' else n.server_or) | tojson }});
     const label = l => l.type === 'show' ? `${l.count.toLocaleString()} shows · ${l.child.toLocaleString()} episodes`
       : l.type === 'artist' ? `${l.count.toLocaleString()} artists · ${l.child.toLocaleString()} tracks`
       : `${l.count.toLocaleString()} ${l.type === 'movie' ? 'movies' : 'items'}`;
@@ -153,7 +154,7 @@ const R = {
       <td class="muted small nowrap">${esc(x.free_h)} free / ${esc(x.size_h)}</td></tr>`).join('') + '</table>';
   },
   users(el, d) {
-    if (!d.configured) return notSet(el, 'Tautulli');
+    if (!d.configured) return notSet(el, {{ (n.history if n.type == 'plex' and n.history else 'Tautulli' if n.type == 'plex' else n.server_or) | tojson }});
     const hrs = s => Math.round(s / 3600).toLocaleString() + 'h';
     el.innerHTML = '<table class="data"><tr><th>User</th><th>Last seen</th><th>Last watched</th><th>Plays</th><th>Time</th><th>Device</th></tr>' +
       d.users.map(u => `<tr><td>${esc(u.user)}</td>

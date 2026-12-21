@@ -16,6 +16,13 @@ def is_jelly(cfg: dict) -> bool:
     return server_type(cfg) in JELLY_TYPES
 
 
+def has_server(cfg: dict) -> bool:
+    if server_type(cfg) == "plex":
+        return bool((cfg.get("plex") or {}).get("token"))
+    ms = cfg.get("media_server") or {}
+    return server_type(cfg) != "none" and bool(ms.get("url") and ms.get("api_key"))
+
+
 def watch_label(cfg: dict) -> str:
     """Button text for something that's ready to watch."""
     st = server_type(cfg)

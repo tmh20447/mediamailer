@@ -18,6 +18,7 @@
 {%- endif -%}
 {%- endmacro %}
 {% block content %}
+{% set n = sys_names() %}
 <div class="page-head">
   <div><h1>Overview</h1><p>What's going out, what went out, and what needs you.</p></div>
   <div class="actions" style="margin:0">
@@ -96,12 +97,12 @@
     <div class="notice"><b>{{ r.username }} is flagged for removal</b><span>{{ r.warn_count }} warning{{ 's' if r.warn_count != 1 }} sent</span>
       <div class="actions" style="margin-top:6px">
         <form method="post" action="/users/unflag" style="margin:0"><input type="hidden" name="username" value="{{ r.username }}"><button class="btn small secondary">Unflag</button></form>
-        <button class="btn small secondary" onclick="if(confirm('Send the goodbye email to {{ r.username }}? (You still remove their Plex access yourself.)')) { const fd=new FormData(); fd.append('username','{{ r.username }}'); action('/action/send-goodbye', fd, this); }">Send goodbye</button>
+        <button class="btn small secondary" onclick="if(confirm('Send the goodbye email to {{ r.username }}? (You still remove their {{ n.server }} access yourself.)')) { const fd=new FormData(); fd.append('username','{{ r.username }}'); action('/action/send-goodbye', fd, this); }">Send goodbye</button>
       </div>
     </div>
     {% endfor %}
     {% if not webhook_ts and cfg.requests.enabled %}
-    <div class="notice"><b>Seerr webhook not connected</b><span>Point Seerr's webhook at <code>/webhook/overseerr</code> to get request emails.</span></div>
+    <div class="notice"><b>{{ n.seerr }} webhook not connected</b><span>Point {{ n.seerr }}'s webhook at <code>/webhook/overseerr</code> to get request emails.</span></div>
     {% endif %}
     {% if not failed and not flagged and not bounced and not held and (webhook_ts or not cfg.requests.enabled) %}
     <div class="notice" id="all-clear"><b>All clear</b><span>Nothing waiting on you.</span></div>

@@ -3,13 +3,14 @@ import time
 from datetime import datetime
 
 from .. import db, emailmeta, mailer
+from ..names import names
 from ..integrations.overseerr import Overseerr
 from ..integrations.plexping import plex_up, remote_access_ok
 from ..integrations.tautulli import Tautulli
 
 
 def _alert(cfg: dict, service: str, up: bool, extra: str = ""):
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     headline = f"{service} is back up ✅" if up else f"{service} appears to be DOWN ⚠️"
     detail = extra or (f"{service} is responding again." if up
                        else f"{service} did not respond to a health check.")
@@ -21,7 +22,7 @@ def _alert(cfg: dict, service: str, up: bool, extra: str = ""):
         detail=detail,
         recovered=up,
         checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        footer_note="Admin alert from your Plex notifier.",
+        footer_note="Admin alert from MediaMailer.",
     )
     subject = emailmeta.text(cfg, "admin_alert", "subject", headline=headline)
     for email in cfg["admin"]["admin_emails"]:
@@ -64,7 +65,7 @@ def run(cfg: dict) -> dict:
     if ac["check_overseerr"]:
         o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
         if o.configured:
-            checks["Overseerr"] = o.ping()
+            checks[names(cfg)["seerr"]] = o.ping()
 
     results = {}
     for service, up in checks.items():

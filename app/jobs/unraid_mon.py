@@ -7,7 +7,7 @@ from ..integrations import unraid
 
 
 def _admin_alert(cfg: dict, headline: str, detail: str, ok: bool):
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     html = mailer.render(
         "admin_alert.html", server_name=server_name,
         theme=emailmeta.theme_for(cfg, "admin_alert"),

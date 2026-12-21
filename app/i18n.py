@@ -10,10 +10,10 @@ _T = {
         "es": "¡Bienvenido a {server_name}!", "de": "Willkommen bei {server_name}!", "fr": "Bienvenue sur {server_name} !"},
     "Welcome, {friendly_name}! 🎬": {
         "es": "¡Bienvenido, {friendly_name}! 🎬", "de": "Willkommen, {friendly_name}! 🎬", "fr": "Bienvenue, {friendly_name} ! 🎬"},
-    "You've been given access to {server_name}. Download the Plex app on your TV, phone, or computer, sign in, and start watching. Want something we don't have? Use the request site and it'll show up automatically.": {
-        "es": "Ya tienes acceso a {server_name}. Descarga la app de Plex en tu TV, teléfono u ordenador, inicia sesión y empieza a ver. ¿Quieres algo que no tenemos? Pídelo en la web de solicitudes y aparecerá automáticamente.",
-        "de": "Du hast jetzt Zugriff auf {server_name}. Lade die Plex-App auf deinen Fernseher, dein Handy oder deinen Computer, melde dich an und leg los. Fehlt dir etwas? Wünsch es dir über die Anfrageseite, es erscheint dann automatisch.",
-        "fr": "Vous avez maintenant accès à {server_name}. Téléchargez l'app Plex sur votre TV, téléphone ou ordinateur, connectez-vous et c'est parti. Il vous manque quelque chose ? Demandez-le sur le site de demandes, il apparaîtra automatiquement."},
+    "You've been given access to {server_name}. Download the {media_app} app on your TV, phone, or computer, sign in, and start watching. If something's missing, ask for it on {request_app} and it'll show up automatically.": {
+        "es": "Ya tienes acceso a {server_name}. Descarga la app de {media_app} en tu TV, teléfono u ordenador, inicia sesión y empieza a ver. Si falta algo, pídelo en {request_app} y aparecerá automáticamente.",
+        "de": "Du hast jetzt Zugriff auf {server_name}. Lade die {media_app}-App auf deinen Fernseher, dein Handy oder deinen Computer, melde dich an und leg los. Fehlt dir etwas, frag es über {request_app} an, es erscheint dann automatisch.",
+        "fr": "Vous avez maintenant accès à {server_name}. Téléchargez l'app {media_app} sur votre TV, téléphone ou ordinateur, connectez-vous et c'est parti. S'il manque quelque chose, demandez-le sur {request_app}, il apparaîtra automatiquement."},
     "{headline} — {media_title}": {"es": "{headline} — {media_title}", "de": "{headline} — {media_title}", "fr": "{headline} — {media_title}"},
     "Request received": {"es": "Solicitud recibida", "de": "Anfrage erhalten", "fr": "Demande reçue"},
     "Your request is pending approval.": {
@@ -94,10 +94,10 @@ _T = {
     "We miss you on {server_name}!": {
         "es": "¡Te echamos de menos en {server_name}!", "de": "Wir vermissen dich auf {server_name}!", "fr": "Vous nous manquez sur {server_name} !"},
     "Hey {friendly_name} 👋": {"es": "Hola, {friendly_name} 👋", "de": "Hallo {friendly_name} 👋", "fr": "Bonjour {friendly_name} 👋"},
-    "It looks like you haven't watched anything in a while. If you'd like to keep your access, just fire up Plex and watch something!": {
-        "es": "Parece que hace tiempo que no ves nada. Si quieres mantener tu acceso, ¡abre Plex y mira algo!",
-        "de": "Du hast schon länger nichts mehr geschaut. Wenn du deinen Zugang behalten möchtest, starte einfach Plex und schau etwas!",
-        "fr": "Vous n'avez rien regardé depuis un moment. Pour garder votre accès, ouvrez Plex et regardez quelque chose !"},
+    "It looks like you haven't watched anything in a while. If you'd like to keep your access, just open {media_app} and watch something!": {
+        "es": "Parece que hace tiempo que no ves nada. Si quieres mantener tu acceso, ¡abre {media_app} y mira algo!",
+        "de": "Du hast schon länger nichts mehr geschaut. Wenn du deinen Zugang behalten möchtest, starte einfach {media_app} und schau etwas!",
+        "fr": "Vous n'avez rien regardé depuis un moment. Pour garder votre accès, ouvrez {media_app} et regardez quelque chose !"},
     "Your {server_name} access": {"es": "Tu acceso a {server_name}", "de": "Dein Zugang zu {server_name}", "fr": "Votre accès à {server_name}"},
     "Hey {friendly_name},": {"es": "Hola, {friendly_name}:", "de": "Hallo {friendly_name},", "fr": "Bonjour {friendly_name},"},
     "Due to inactivity, your access to {server_name} has been removed. If you'd like back in, just reply to this email.": {

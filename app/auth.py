@@ -22,6 +22,7 @@ from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from . import config as appconfig
+from .names import install as install_names
 
 CONFIG_DIR = os.environ.get("CONFIG_DIR", "/config")
 AUTH_PATH = os.path.join(CONFIG_DIR, "auth.json")
@@ -37,6 +38,7 @@ _failed: dict[str, list[float]] = {}  # ip -> [timestamps]
 
 templates = Jinja2Templates(
     directory=os.path.join(os.path.dirname(__file__), "templates", "ui"))
+install_names(templates)
 
 
 # ---------- storage ----------

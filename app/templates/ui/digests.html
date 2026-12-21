@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% set n = sys_names() %}
 <div class="page-head"><div><h1>Digests</h1><p>Scheduled newsletters of what's new on your server.</p></div></div>
   {% if saved %}<div class="flash">Digest saved. Scheduler updated.</div>{% endif %}
 
@@ -36,12 +37,12 @@
         <div><label>Subject ({server_name} is replaced)</label><input type="text" name="subject" value="{{ d.subject }}"></div>
         <div><label>Intro line</label><input type="text" name="intro" value="{{ d.intro }}"></div>
       </div>
-      <label class="check"><input type="checkbox" name="personalize" {{ 'checked' if d.personalize }}> Personalize for each user: what they watch most comes first, plus “New from shows you watch” (uses Tautulli history)</label>
+      <label class="check"><input type="checkbox" name="personalize" {{ 'checked' if d.personalize }}> Personalize for each user: what they watch most comes first, plus “New from shows you watch” (uses {{ n.history_or }} history)</label>
       <label class="check"><input type="checkbox" name="include_posters" {{ 'checked' if d.include_posters }}> Include posters (hosted on Cloudinary — set it up in Settings → Connections; without it posters are omitted for security)</label>
       <div class="grid" style="margin-top:10px;">
         <div><label>Recipients</label>
           <select name="recipients_mode">
-            <option value="all_users" {{ 'selected' if d.recipients_mode == 'all_users' }}>All Plex users with an email</option>
+            <option value="all_users" {{ 'selected' if d.recipients_mode == 'all_users' }}>Every user with an email</option>
             <option value="custom" {{ 'selected' if d.recipients_mode == 'custom' }}>Custom list</option>
           </select></div>
         <div><label>Custom recipients (comma-separated)</label>

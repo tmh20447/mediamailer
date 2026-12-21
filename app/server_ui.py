@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from . import __version__, auth, config, db, media
+from .names import install as install_names
 from .integrations import unraid
 from .integrations.arr import Arr
 from .integrations.audiobookshelf import Audiobookshelf
@@ -26,6 +27,7 @@ from .integrations.tautulli import Tautulli
 router = APIRouter()
 BASE = os.path.dirname(__file__)
 templates = Jinja2Templates(directory=os.path.join(BASE, "templates", "ui"))
+install_names(templates)
 
 
 def _human(n) -> str:
@@ -341,10 +343,10 @@ def request_action(rid: int, verb: str):
     cfg = config.load()
     try:
         _seerr_call(cfg, "POST", f"/request/{rid}/{verb}")
-        db.applog("info", f"Seerr request {rid} {verb}d from the Server page")
+        db.applog("info", f"Request {rid} {verb}d from the Server page")
         return JSONResponse({"ok": True, "message": f"Request {verb}d.", "refresh": "requests"})
     except Exception as e:  # noqa: BLE001
-        return JSONResponse({"ok": False, "message": f"Seerr said no: {str(e)[:160]}"})
+        return JSONResponse({"ok": False, "message": f"The request app said no: {str(e)[:160]}"})
 
 
 @router.post("/action/stop-stream")

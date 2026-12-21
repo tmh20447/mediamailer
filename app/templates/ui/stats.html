@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
+{% set n = sys_names() %}
+{% if unreachable %}<div class="flash err" role="alert">{{ n.history }} isn't answering, so there are no stats to show. Check that it's running, and its address in <a href="/settings">Settings</a>.</div>{% endif %}
 <div class="page-head"><div><h1>Stats</h1><p>Who's watching, what's forgotten, and how requests are going.</p></div></div>
 
 <div class="card">
@@ -58,7 +60,7 @@
   </table>
   {% else %}
   <p class="muted">Nothing queued. Either everything has been watched, or
-    Overseerr and {{ history_label or "Tautulli" }} need connecting &mdash; hit <em>Sync now</em> above.</p>
+    {{ n.requests_or | capitalize if not n.requests else n.requests }} and {{ n.history_or }} need connecting &mdash; hit <em>Sync now</em> above.</p>
   {% endif %}
 </div>
 
@@ -157,9 +159,9 @@
 
 <div class="card">
   <h2>Library stats
-    <span class="hint">derived from {{ history_label or "Tautulli" }} play history + Overseerr requests</span></h2>
+    <span class="hint">derived from {{ n.history_or }} play history + {{ n.requests_or }} requests</span></h2>
   {% if not configured %}
-    <p class="muted">Connect Tautulli (Plex) or a watch history source (Jellyfin, Emby, Silo) in Settings to populate this page — every
+    <p class="muted">Connect {{ 'Tautulli' if n.type == 'plex' else 'a watch history source' }} in Settings to populate this page — every
       number here comes from its play history and library index.</p>
   {% else %}
     <p class="muted">Forgotten = nobody has played it in {{ months }} months.
@@ -223,7 +225,7 @@
     {% endfor %}
   </table>
   {% else %}
-  <p class="muted">No requests found — connect Overseerr in Settings.</p>
+  <p class="muted">No requests found — connect {{ n.requests_or }} in Settings.</p>
   {% endif %}
 </div>
 
@@ -278,7 +280,7 @@
     {% endfor %}
   </table>
   {% else %}
-  <p class="muted">Nothing qualifies — or {{ history_label or "Tautulli" }} has not recorded play counts
+  <p class="muted">Nothing qualifies — or {{ n.history_or }} has not recorded play counts
     for these libraries yet. It fills <code>last_played</code> only after a
     media-info refresh on each library.</p>
   {% endif %}

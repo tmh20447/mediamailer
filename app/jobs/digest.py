@@ -441,7 +441,7 @@ def render_html(cfg: dict, d: dict, sections: list[dict],
                 prefs_url: str | None = None) -> str:
     return mailer.render(
         "digest.html",
-        server_name=cfg.get("server_name", "Plex"),
+        server_name=cfg.get("server_name", "Media Server"),
         theme=cfg.get("email_theme", {}),
         intro=d["intro"],
         sections=sections,
@@ -452,7 +452,7 @@ def render_html(cfg: dict, d: dict, sections: list[dict],
 
 def render_digest(cfg: dict, d: dict) -> tuple[str, str]:
     sections = build_sections(cfg, d)
-    subject = d["subject"].replace("{server_name}", cfg.get("server_name", "Plex"))
+    subject = d["subject"].replace("{server_name}", cfg.get("server_name", "Media Server"))
     return subject, render_html(cfg, d, sections)
 
 
@@ -531,7 +531,7 @@ def run_one(cfg: dict, d: dict, force: bool = False,
     except Exception as e:  # noqa: BLE001
         db.applog("error", f"Digest '{d.get('name')}' build failed: {e}")
         return {"ok": False, "message": f"Could not build digest: {e}"}
-    subject = d["subject"].replace("{server_name}", cfg.get("server_name", "Plex"))
+    subject = d["subject"].replace("{server_name}", cfg.get("server_name", "Media Server"))
 
     if test_to_admins:
         recips = [(e, None) for e in cfg["admin"]["admin_emails"]]

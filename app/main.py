@@ -16,7 +16,9 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Respons
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, config, db, emailmeta, mailer, scheduler, userdir, wizard
+from . import __version__, auth, changelog, config, db, emailmeta, helpdocs, mailer, scheduler, themes, userdir, wizard
+from .media import has_server as msrc_has_server
+from .names import install as install_names, names
 from .integrations import unraid
 from .integrations.arr import Arr
 from .integrations.audiobookshelf import Audiobookshelf
@@ -45,6 +47,7 @@ app.add_middleware(auth.AuthMiddleware)
 BASE = os.path.dirname(__file__)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE, "templates", "ui"))
+install_names(templates)
 def _tsshort(t):
     if not t:
         return "—"
@@ -108,10 +111,10 @@ def dashboard(request: Request):
     st = cfg["media_server"]["type"]
     conns = [("SMTP", smtp_ok)]
     if st != "none":
-        conns.append((wizard.SERVER_LABELS.get(st, "Plex"), wizard.has_server(cfg)))
+        conns.append((wizard.SERVER_LABELS.get(st, "Plex"), msrc_has_server(cfg)))
     conns += [("Tautulli", bool(cfg["tautulli"].get("api_key")))] if st == "plex" else []
     conns += [(name, bool(ok)) for name, ok in [
-        ("Ombi", cfg["ombi"].get("api_key")) if cfg["ombi"].get("url") else ("Seerr", cfg["overseerr"].get("api_key")),
+        ("Ombi", cfg["ombi"].get("api_key")) if cfg["ombi"].get("url") and not cfg["overseerr"].get("url") else (names(cfg)["seerr"], cfg["overseerr"].get("api_key")),
         ("Sonarr", cfg["arr"].get("sonarr_api_key")), ("Radarr", cfg["arr"].get("radarr_api_key")),
     ]]
     return templates.TemplateResponse(request, "dashboard.html", ctx(
@@ -160,10 +163,24 @@ async def wizard_save(action: str, request: Request):
     return JSONResponse({"ok": True, "message": "Saved.", "wizard": wizard.state(config.load())})
 
 
+@app.get("/help", response_class=HTMLResponse)
+def help_page(request: Request):
+    cfg = config.load()
+    return templates.TemplateResponse(request, "help.html", ctx(
+        request, "help", guide=helpdocs.guide(cfg), faq=helpdocs.faq(cfg)))
+
+
+@app.get("/changelog", response_class=HTMLResponse)
+def changelog_page(request: Request):
+    return templates.TemplateResponse(request, "changelog.html", ctx(
+        request, "changelog", releases=changelog.releases()))
+
+
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
     return templates.TemplateResponse(request, "settings.html", ctx(
         request, "settings", saved=saved, images=mailer.list_images(),
+        app_themes=themes.swatches(), email_themes=themes.swatches(emails=True),
         request_emails=[e for e in emailmeta.CATALOG if e["kind"] == "request"]))
 
 
@@ -302,8 +319,8 @@ def public_newsletters(request: Request):
     cfg = config.load()
     return templates.TemplateResponse(request, "public_list.html", {
         "request": request,
-        "server_name": cfg.get("server_name", "Plex"),
-        "accent": cfg["email_theme"].get("accent", "#6366f1"),
+        "server_name": cfg.get("server_name", "Media Server"),
+        "accent": cfg["email_theme"].get("accent", "#c8ccd2"),
         "newsletters": db.newsletters_list(100),
     })
 
@@ -316,7 +333,7 @@ def public_newsletters_rss(request: Request):
     cfg = config.load()
     dom = cfg["app"].get("archive_domain")
     base = (f"https://{dom}" if dom else (cfg["app"].get("base_url") or str(request.base_url))).rstrip("/")
-    name = cfg.get("server_name", "Plex")
+    name = cfg.get("server_name", "Media Server")
     items = "".join(
         f"<item><title>{x(r['subject'])}</title><link>{base}/public/newsletters/{r['id']}</link>"
         f"<guid isPermaLink=\"true\">{base}/public/newsletters/{r['id']}</guid>"
@@ -351,7 +368,7 @@ def prefs_page(request: Request, t: str = ""):
     ov = cfg["user_overrides"].get(username, {})
     return templates.TemplateResponse(request, "prefs.html", {
         "request": request, "username": username, "token": t,
-        "server_name": cfg.get("server_name", "Plex"),
+        "server_name": cfg.get("server_name", "Media Server"),
         "digest_optout": ov.get("digest_optout", False),
         "calendar_optout": ov.get("calendar_optout", False),
         "inactivity_optout": ov.get("inactivity_optout", False),
@@ -375,7 +392,7 @@ async def prefs_save(request: Request):
     db.applog("info", f"{username} updated email preferences via self-serve link")
     return templates.TemplateResponse(request, "prefs.html", {
         "request": request, "username": username, "token": t,
-        "server_name": cfg.get("server_name", "Plex"),
+        "server_name": cfg.get("server_name", "Media Server"),
         "digest_optout": ov["digest_optout"],
         "calendar_optout": ov["calendar_optout"],
         "inactivity_optout": ov["inactivity_optout"],
@@ -439,9 +456,11 @@ def stats_page(request: Request, months: int = 0, days: int = 0):
     days = days or int(st.get("leaderboard_days") or 30)
     limit = int(st.get("list_limit") or 25)
     from . import media as msrc
-    configured = bool(msrc.history_source(cfg).configured)
+    source = msrc.history_source(cfg)
+    unreachable = bool(source.configured) and not source.ping()
+    configured = bool(source.configured) and not unreachable
     return templates.TemplateResponse(request, "stats.html", ctx(
-        request, "stats",
+        request, "stats", unreachable=unreachable,
         configured=configured, history_label=msrc.history_label(cfg),
         months=months, days=days,
         forgotten=stats_job.forgotten_media(cfg, months=months, limit=limit) if configured else [],
@@ -552,7 +571,7 @@ async def emails_save(request: Request):
 def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down"):
     cfg = config.load()
     theme = cfg.get("email_theme", {})
-    sn = cfg.get("server_name", "Plex")
+    sn = cfg.get("server_name", "Media Server")
     name = "Alex"
 
     def E(k, key, **v):
@@ -565,7 +584,7 @@ def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down
                 title=E("welcome", "title", friendly_name=name),
                 message=E("welcome", "message", friendly_name=name),
                 prefs_url="#",
-                footer_note="You're receiving this because you were just given access to this Plex server.")
+                footer_note=f"You're receiving this because you were just given access to {sn}.")
         elif kind == "goodbye":
             html = mailer.render(
                 "goodbye.html", server_name=sn, theme=theme, friendly_name=name,
@@ -579,7 +598,7 @@ def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down
                 title=E("inactivity", "title", friendly_name=name),
                 message=E("inactivity", "message", friendly_name=name, last_seen=seen),
                 last_seen_human=seen,
-                footer_note="You're receiving this because you have access to this Plex server.")
+                footer_note=f"You're receiving this because you have access to {sn}.")
         elif kind == "request":
             if status not in emailmeta.BADGE:
                 status = "MEDIA_AVAILABLE"
@@ -592,7 +611,7 @@ def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down
                 message=E("request", f"{status}_message",
                           media_title=media_title, headline=headline),
                 poster=None,
-                footer_note="You're receiving this because you made a request on Overseerr.")
+                footer_note=f"You're receiving this because you made a request on {sn}.")
         elif kind == "new_episode":
             tvars = dict(friendly_name=name, show="Severance",
                          ep_label="S2E5", ep_title="Trojan's Horse")
@@ -655,14 +674,14 @@ def preview_email(kind: str, status: str = "MEDIA_AVAILABLE", which: str = "down
                     {"title": "Uptime (last 7 days)",
                      "headers": ["Service", "Uptime", "Outages"],
                      "rows": [{"cols": ["public", "99.94%", "1"]},
-                              {"cols": ["Plex", "100.00%", "0"]}]},
+                              {"cols": ["Media server", "100.00%", "0"]}]},
                 ],
                 footer_note="Admin report from MediaMailer.")
         elif kind == "admin_alert":
             html = mailer.render(
                 "admin_alert.html", server_name=sn, theme=theme,
-                headline="Plex appears to be DOWN ⚠️",
-                detail="Plex did not respond to a health check.",
+                headline="Media server appears to be DOWN ⚠️",
+                detail="Media server did not respond to a health check.",
                 recovered=False,
                 checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 footer_note="Admin alert from MediaMailer.")
@@ -687,7 +706,7 @@ async def save_settings(request: Request):
     fint = lambda k, d=0: int(form.get(k) or d)      # noqa: E731
     fb = lambda k: form.get(k) == "on"               # noqa: E731
 
-    cfg["server_name"] = f("server_name", "Plex") or "Plex"
+    cfg["server_name"] = f("server_name", "Media Server") or "Media Server"
     from .i18n import LANGUAGES
     if f("language") in LANGUAGES:
         cfg["language"] = f("language")
@@ -743,6 +762,10 @@ async def save_settings(request: Request):
     cfg["tautulli"].update(url=f("tautulli_url"))
     if f("tautulli_api_key"):
         cfg["tautulli"]["api_key"] = f("tautulli_api_key")
+    if f("app_theme") in themes.THEMES:
+        cfg["app"]["theme"] = f("app_theme")
+    if "overseerr_flavor" in form:
+        cfg["overseerr"]["flavor"] = f("overseerr_flavor")
     mtype = f("media_server_type") or "plex"
     cfg["media_server"].update(type=mtype if mtype in ("plex", "jellyfin", "emby", "silo", "none") else "plex",
                                url=f("media_server_url").rstrip("/"))
@@ -821,9 +844,9 @@ async def save_settings(request: Request):
     stats_job.clear_cache()
 
     cfg["email_theme"].update(
-        accent=f("theme_accent") or "#6366f1",
-        bg=f("theme_bg") or "#111827",
-        card_bg=f("theme_card_bg") or "#1f2937",
+        accent=f("theme_accent") or "#c8ccd2",
+        bg=f("theme_bg") or "#000000",
+        card_bg=f("theme_card_bg") or "#0a0a0a",
         header_title=f("theme_header_title"),
         header_align=f("theme_header_align", "left") or "left",
         footer_text=f("theme_footer_text"),
@@ -990,7 +1013,7 @@ async def action_test_email(request: Request):
     to = str(form.get("to", "")).strip() or cfg["smtp"]["from_email"]
     if not to:
         return JSONResponse({"ok": False, "message": "No recipient — set a From email in Settings first."})
-    html = mailer.render("admin_alert.html", server_name=cfg.get("server_name", "Plex"),
+    html = mailer.render("admin_alert.html", server_name=cfg.get("server_name", "Media Server"),
                          theme=cfg.get("email_theme", {}),
                          headline="Test email ✅", detail="If you can read this, SMTP is working.",
                          recovered=True, checked_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -1100,7 +1123,7 @@ async def action_send_goodbye(request: Request):
     user = next((u for u in userdir.get_users(cfg) if u["username"] == uname), None)
     if not user or not user["email"]:
         return JSONResponse({"ok": False, "message": f"No email on file for {uname}."})
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     html = mailer.render("goodbye.html", server_name=server_name,
                          theme=emailmeta.theme_for(cfg, "goodbye"),
                          friendly_name=user["friendly_name"],
@@ -1122,12 +1145,17 @@ async def action_send_goodbye(request: Request):
 @app.post("/action/detect-server-name")
 def action_detect_name():
     cfg = config.load()
-    name = plex_server_name(cfg["plex"]["url"], cfg["plex"]["token"])
+    from . import media as msrc
+    try:
+        name = (msrc.jellyfin(cfg).server_name() if msrc.is_jelly(cfg)
+                else plex_server_name(cfg["plex"]["url"], cfg["plex"]["token"]))
+    except Exception:  # noqa: BLE001
+        name = ""
     if name:
         cfg["server_name"] = name
         config.save(cfg)
         return JSONResponse({"ok": True, "message": f"Server name set to '{name}'.", "reload": True})
-    return JSONResponse({"ok": False, "message": "Could not reach Plex — check the URL and token."})
+    return JSONResponse({"ok": False, "message": f"Could not reach {names(cfg)['server_or']}. Check its URL and key."})
 
 
 # ---------- Connection tests ----------
@@ -1267,8 +1295,8 @@ async def api_test(service: str, request: Request):
                 return JSONResponse({"ok": False, "message": "Enter a URL and API key first."})
             if o.ping():
                 n = len(o.users())
-                return JSONResponse({"ok": True, "message": f"Connected to Overseerr — {n} users found."})
-            return JSONResponse({"ok": False, "message": "Overseerr did not respond — check URL/API key."})
+                return JSONResponse({"ok": True, "message": f"Connected to {names(cfg)['seerr']} — {n} users found."})
+            return JSONResponse({"ok": False, "message": f"{names(cfg)['seerr']} did not respond — check URL/API key."})
 
         if service == "shelfarr":
             sh = Shelfarr(val("url", cfg["shelfarr"]["url"]),

@@ -18,6 +18,7 @@ WORKDIR /opt/mediamailer
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+COPY CHANGELOG.md .
 
 VOLUME /config
 EXPOSE 8484

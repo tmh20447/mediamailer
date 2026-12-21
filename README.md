@@ -16,8 +16,10 @@ Email newsletters and notifications for your Plex, Jellyfin or Emby server and t
 | **Server**: live streams, Seerr requests to approve, upcoming releases, downloads, storage | **Emails**: edit every email with a live desktop/phone preview |
 | ![Digest schedule editor](docs/screenshots/digests.png) | ![Users merged from Tautulli and Seerr](docs/screenshots/users.png) |
 | **Digests**: scheduled newsletters built from sections | **Users**: merged from Tautulli and Seerr, with per-user opt-outs |
-| ![Setup: pick the services you use](docs/screenshots/setup.png) | ![Setup: choose which emails to send](docs/screenshots/setup-emails.png) |
-| **Setup**: pick your media server, request app and other services; nothing is assumed | **Emails**: choose what gets sent before you finish |
+| ![Setup: pick the services you use](docs/screenshots/setup.png) | ![Setup: pick a theme](docs/screenshots/setup-look.png) |
+| **Setup**: pick your media server, request app and other services; nothing is assumed | **Themes**: OLED silver, or the colors of an app you already run |
+| ![Help: walkthrough and FAQ](docs/screenshots/help.png) | ![What's new: every version and its notes](docs/screenshots/changelog.png) |
+| **Help**: a walkthrough that tracks progress, and an FAQ | **What's new**: every version and what changed |
 | ![Branding: upload your own logo](docs/screenshots/branding.png) | <img src="docs/screenshots/login-mobile.png" width="260" alt="Sign-in page on a phone"> |
 | **Branding**: upload your own logo for emails and the app | Works on a phone |
 
@@ -110,8 +112,14 @@ docker run -d --name mediamailer --restart unless-stopped \
 ## First run
 
 1. Open `http://<server-ip>:8484` and create the admin account. You can turn on two-factor authentication (TOTP) and save backup codes from the account page.
-2. In **Settings**, fill in SMTP and your Plex URL and token, then each integration you use. Most sections have a **Test** button.
-3. Pick which emails to send and when, preview them, and send yourself a test.
+2. Setup asks which services you use (media server, watch history, request app, others, mail account) and only shows the fields for those. Each has a **Test connection** button, and you can skip any step.
+3. Pick a theme and which emails to send, then send yourself a sample.
+
+The **Help** page in the app has a walkthrough that tracks what's done and an FAQ, both written for the services you connected. **What's new** lists every version and its changes.
+
+### Themes
+
+OLED silver is the default. There are also themes in the colors of Seerr, SeerrNG, RomM, Tautulli, Plex, Silo, Emby and Jellyfin, plus OLED amber. The app and the emails can use different ones; emails also have light themes and custom colors. MediaMailer isn't affiliated with those projects.
 
 All settings, the admin account, the database and the newsletter archive live in `/config`. Nothing is configured through environment variables except the options below.
 
@@ -148,7 +156,7 @@ A header login is only accepted when the secret matches **and** the request come
 
 In Overseerr/Jellyseerr/Seerr, add a webhook notification pointing at `http://<server-ip>:8484/webhook/overseerr` and put the **Webhook secret** from MediaMailer's settings in the Authorization header. Without a secret, MediaMailer only accepts webhooks from private (LAN/Docker) addresses.
 
-Tick every notification type in Seerr's webhook settings, then choose which emails to send in MediaMailer (Settings → Overseerr request emails, or the Emails page).
+Tick every notification type in Seerr's webhook settings, then choose which emails to send in MediaMailer (Settings → Request emails, or the Emails page).
 
 Seerr doesn't send everything to webhooks, so two groups also need the Seerr URL and API key in MediaMailer: auto-requested titles, and SeerrNG's game/software requests (checked every 5 minutes). Two SeerrNG emails can only come from SeerrNG itself, because it doesn't share them: password resets, and "a title you follow is now available".
 

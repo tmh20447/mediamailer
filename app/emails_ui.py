@@ -12,10 +12,12 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
 from . import __version__, auth, config, db, emailmeta, emailpreview, mailer, scheduler
+from .names import install as install_names
 
 router = APIRouter()
 templates = Jinja2Templates(
     directory=os.path.join(os.path.dirname(__file__), "templates", "ui"))
+install_names(templates)
 
 
 def _apply(cfg: dict, eid: str, body: dict) -> dict:

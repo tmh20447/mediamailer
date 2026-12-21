@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-head"><div><h1>Users</h1><p>Everyone on your server, merged from Tautulli, Seerr and Organizr.</p></div></div>
+{% set n = sys_names() %}
+<div class="page-head"><div><h1>Users</h1><p>Everyone on your server, merged from {{ (n.sources or ['the services you connect']) | join(', ') }}.</p></div></div>
   <div class="card">
-    <h2>Users <span class="hint">merged from Tautulli + Overseerr; edit to override email or opt out</span></h2>
+    <h2>Users <span class="hint">edit to override email or opt out</span></h2>
     {% if users %}
     <table class="data">
       <tr><th>User</th><th>Email</th><th>Linked in</th><th>Last seen</th><th>Digest</th><th>Calendar</th><th>Inactivity</th><th></th></tr>
@@ -37,7 +38,7 @@
       {% endfor %}
     </table>
     {% else %}
-    <p class="muted">No users found. Configure Tautulli (and optionally Overseerr) in <a href="/settings">Settings</a> first.</p>
+    <p class="muted">No users found. {% if n.type == 'plex' %}Connect Tautulli{% else %}Connect {{ n.server_or }}{% endif %} in <a href="/settings">Settings</a> first.</p>
     {% endif %}
   </div>
 {% endblock %}

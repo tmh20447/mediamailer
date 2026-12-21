@@ -33,11 +33,11 @@ def _recipients(cfg: dict) -> list[str]:
 
 def _notify(cfg: dict, which: str, kind_up: bool) -> int:
     sm = cfg["status_monitor"]
-    name = sm.get("external_name") or cfg.get("server_name", "Plex")
+    name = sm.get("external_name") or cfg.get("server_name", "Media Server")
     subject = emailmeta.text(cfg, "outage", f"{which}_subject", name=name)
     message = emailmeta.text(cfg, "outage", f"{which}_message", name=name)
     html = mailer.render(
-        "outage.html", server_name=cfg.get("server_name", "Plex"),
+        "outage.html", server_name=cfg.get("server_name", "Media Server"),
         theme=emailmeta.theme_for(cfg, f"outage_{which}"),
         headline=subject, message=message, recovered=kind_up,
         footer_note="Service status notice — you're receiving this because you have access to this server.")

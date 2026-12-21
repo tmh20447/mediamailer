@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MediaMailer</title>
   <link rel="stylesheet" href="/static/style.css?v={{ version if version is defined else '' }}">
+  <style id="theme">{{ theme_css()|safe }}</style>
   <link rel="icon" type="image/png" href="/static/icon.png">
 </head>
+{% set n = sys_names() %}
 <body>
   <div class="shell">
   <aside class="side">
@@ -27,6 +29,8 @@
     <a class="link {{ 'active' if page == 'server' }}" href="/server"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Server</a>
     <a class="link {{ 'active' if page == 'settings' }}" href="/settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</a>
     <a class="link {{ 'active' if page == 'logs' }}" href="/logs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Logs</a>
+    <a class="link {{ 'active' if page == 'help' }}" href="/help"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.7M12 17h.01"/></svg>Help</a>
+    <a class="link {{ 'active' if page == 'changelog' }}" href="/changelog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg>What's new</a>
     </nav>
     <div class="me"><span class="av">{{ (current_user or 'a')[:1] }}</span><a href="/security" style="margin-left:0;color:var(--text2);font-size:13px;font-weight:600;display:flex;flex-direction:column;line-height:1.25">{{ current_user or 'Account' }}{% if current_role is defined and current_role and current_role != 'owner' %}<small style="color:var(--muted);font-weight:500;font-size:11px">{{ current_role }}</small>{% endif %}</a><a href="/logout">Log out</a></div>
   </aside>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% set accent = theme.accent_text if theme and theme.accent_text else (theme.accent if theme and theme.accent else '#818cf8') %}
+{% set accent = theme.accent_text if theme and theme.accent_text else (theme.accent if theme and theme.accent else '#c8ccd2') %}
 {% block content %}
   <h2 style="margin:0 0 6px;color:#fff;">{{ title | default(friendly_name ~ ", here's your recap 🍿", true) }}</h2>
   <p style="color:#9ca3af;margin:0 0 22px;">{{ intro | default("What you watched " ~ period_label ~ ":", true) }}</p>

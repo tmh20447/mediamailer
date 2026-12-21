@@ -63,7 +63,7 @@ def run(cfg: dict) -> dict:
         by_show.setdefault(f["show_title"].strip().lower(), []).append(dict(f))
 
     emails_by_user = {u["username"]: u for u in userdir.get_users(cfg)}
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     sent = 0
 
     for it in recent:
@@ -134,7 +134,7 @@ def run_authors(cfg: dict) -> dict:
 
     lookback = time.time() - 30 * 86400
     emails_by_user = {u["username"]: u for u in userdir.get_users(cfg)}
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     sent = 0
 
     by_author: dict[str, list[dict]] = {}

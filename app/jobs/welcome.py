@@ -9,7 +9,7 @@ def run(cfg: dict) -> dict:
     known = db.known_usernames()
     first_run = not known
     wc = cfg["welcome"]
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     welcomed = []
 
     for u in users:
@@ -37,7 +37,7 @@ def run(cfg: dict) -> dict:
 
 
 def send_welcome(cfg: dict, uname: str, friendly_name: str, email: str) -> bool:
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     html = mailer.render(
         "welcome.html", server_name=server_name,
         theme=emailmeta.theme_for(cfg, "welcome"),

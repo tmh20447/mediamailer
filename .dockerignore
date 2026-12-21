@@ -4,8 +4,8 @@ config
 **/__pycache__
 **/*.bak*
 *.md
+!CHANGELOG.md
 docker-compose.yml
 templates
 ca_profile.xml
-CHANGELOG.md
 icon.png

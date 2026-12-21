@@ -29,7 +29,7 @@ def server(cfg, kind):
 
 def test_fresh_install_assumes_nothing(cfg):
     s = wizard.state(cfg)
-    assert not any(v for v in s["picked"].values())
+    assert not any(v for k, v in s["picked"].items() if k != "look")
     assert step(cfg, "history")["options"] == []
     assert [e["id"] for e in s["emails"] if e["ok"]] == ["alerts"]
 

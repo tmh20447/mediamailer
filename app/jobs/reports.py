@@ -316,7 +316,7 @@ def run(cfg: dict, force: bool = False) -> dict:
     if not sections:
         return {"error": "No report sections had data — check connections"}
 
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     html = mailer.render(
         "report.html", server_name=server_name,
         theme=emailmeta.theme_for(cfg, "report"),

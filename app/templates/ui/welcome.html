@@ -6,8 +6,8 @@
   .steps button { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 0; border-radius: 999px; cursor: pointer;
     background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--muted); font: 500 12.5px inherit; font-family: inherit; }
   .steps .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--raise); font: 600 11px var(--mono); }
-  .steps .on button { color: var(--text); box-shadow: 0 0 0 1px rgba(245,165,36,.5); }
-  .steps .on .n { background: var(--accent); color: #000; }
+  .steps .on button { color: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
+  .steps .on .n { background: var(--accent); color: var(--accent-ink); }
   .steps .done:not(.on) button { color: #6ee7b7; }
   .steps .done:not(.on) .n { background: rgba(52,211,153,.15); color: #6ee7b7; }
   .steps .skipped:not(.on) button { text-decoration: line-through; }
@@ -46,7 +46,7 @@
   const marks = {}, box = document.getElementById('step'), nav = document.getElementById('steps');
   const testTo = {{ (cfg.smtp.from_email or '') | tojson }};
   let cur = 0, typed = {}, chosen = {};
-  Object.entries(S.picked).forEach(([k, v]) => { if (v && v.length) marks[k] = 'done'; });
+  Object.entries(S.picked).forEach(([k, v]) => { if (k !== 'look' && v && v.length) marks[k] = 'done'; });
 
   function el(tag, props, ...kids) {
     const e = document.createElement(tag);
@@ -98,6 +98,10 @@
       o.help ? el('p', { class: 'help' }, o.help.replace('{hook}', location.origin)) : null,
       el('div', { class: 'row2' }, ...o.fields.map(field)), test || null, res);
   }
+  function swatch([bg, card, accent]) {
+    const u = el('u'), i = el('i', {}, u), s = el('div', { class: 'swatch' }, i);
+    s.style.background = bg; i.style.background = card; u.style.background = accent; return s;
+  }
   function drawOptions(st) {
     const sel = picks(st), groups = {};
     st.options.forEach(o => (groups[o.group || ''] ??= []).push(o));
@@ -107,7 +111,7 @@
           chosen[st.id] = st.multi ? (e.target.checked ? [...picks(st), o.id] : picks(st).filter(x => x !== o.id)) : [o.id];
           if (o.preset) Object.assign(typed, o.preset);
           draw(); const again = box.querySelector(`input[value="${o.id}"]`); if (again) again.focus();
-        } }), el('b', {}, o.label), o.blurb ? el('span', {}, o.blurb) : null))));
+        } }), o.swatch ? swatch(o.swatch) : null, el('b', {}, o.label), o.blurb ? el('span', {}, o.blurb) : null))));
     st.options.filter(o => sel.includes(o.id)).forEach(o => out.push(details(o, st.multi)));
     return out;
   }
@@ -160,7 +164,7 @@
         e.target.disabled = true;
         const d = await save(st, res); e.target.disabled = false;
         if (d.ok === false) return say(res, d);
-        if (d.wizard) { S = d.wizard; typed = {}; chosen = {}; }
+        if (d.wizard) { S = d.wizard; document.getElementById('theme').textContent = S.css; typed = {}; chosen = {}; }
         marks[st.id] = d.skip ? 'skipped' : 'done'; go(cur + 1);
       } }, 'Save and continue')];
     box.replaceChildren(el('h2', {}, st.title), el('p', { class: 'lead' }, st.lead), ...body.filter(Boolean), res,

@@ -48,7 +48,7 @@ def run(cfg: dict, force: bool = False) -> dict:
         return {"error": f"{msrc.history_label(cfg)} not configured"}
     days = 365 if wc["period"] == "yearly" else 30
     period_label = "this year" if days == 365 else "this month"
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
 
     try:
         id_map = {u.get("username"): u.get("user_id") for u in t.users()}

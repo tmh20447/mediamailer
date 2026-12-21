@@ -1,0 +1,133 @@
+"""Help page content: a setup walkthrough that tracks progress, and an FAQ.
+
+Both only mention what applies to this install. Text is trusted HTML written
+here; anything from settings goes through escape() first.
+"""
+from markupsafe import escape
+
+from . import media
+from .names import names
+
+
+def guide(cfg: dict) -> list[dict]:
+    """[{id, title, html, done}] in the order you'd do them."""
+    n = names(cfg)
+    server, req = escape(n["server_or"]), escape(n["requests_or"])
+    smtp = bool(cfg["smtp"]["host"] and cfg["smtp"]["from_email"])
+    history_help = {
+        "plex": "On Plex this is <strong>Tautulli</strong>, which also supplies your user list and what's new. "
+                "Its API key is in Tautulli → Settings → Web Interface.",
+        "silo": "Silo keeps its own history. The API key needs the <code>admin:monitor:read</code> scope.",
+        "none": "This needs a media server, so there's nothing to do here.",
+    }.get(n["type"], f"On {server}, use the <strong>Playback Reporting</strong> plugin (nothing to enter) "
+                     "or <strong>Jellystat</strong> (its URL and an API key).")
+    hook = "ombi" if n["requests"] == "Ombi" else "overseerr"
+    steps = [
+        ("server", "Connect your media server",
+         "Open <a href='/welcome#step-1'>setup</a> and pick Plex, Jellyfin, Emby or Silo, then enter its address and key. "
+         "Press <strong>Test connection</strong> before you save. Use the server's LAN address, not <code>localhost</code>: "
+         "inside a container, <code>localhost</code> means MediaMailer itself.",
+         media.has_server(cfg) or n["type"] == "none"),
+        ("history", "Add watch history",
+         "Watch history powers stats, yearly recaps, inactivity emails and personal digests. " + history_help,
+         bool(n["history"]) or n["type"] == "none"),
+        ("requests", "Connect your request app",
+         "Pick SeerrNG, Seerr, Overseerr, Jellyseerr or Ombi in setup and enter its address and API key. Then, in "
+         f"{req}, go to Settings → Notifications → Webhook and set the URL to "
+         f"<code>http://&lt;mediamailer-address&gt;:8484/webhook/{hook}</code>. Tick every event there: "
+         "you choose which emails go out here, on the <a href='/emails'>Emails</a> page.", bool(n["requests"])),
+        ("mail", "Set up the mail account",
+         "MediaMailer sends through your own email account. Gmail, iCloud, Yahoo and Fastmail all need an "
+         "<strong>app password</strong>, not your normal one. Setup fills in the server and port for you.", smtp),
+        ("look", "Pick a look",
+         "Choose a theme in <a href='/settings#theme-picker'>Settings</a>. The app and the emails can use different "
+         "ones. You can upload your own logo under <a href='/settings#branding'>Branding</a>.", smtp),
+        ("emails", "Turn on the emails you want",
+         "Everything starts off. On the <a href='/emails'>Emails</a> page, pick an email, switch on "
+         "<strong>Send this email</strong>, change the wording if you like, and use <strong>Send test</strong> to see it "
+         "in your inbox. Nothing reaches your users from a test.",
+         bool(cfg["requests"]["enabled"] or cfg["welcome"]["enabled"] or cfg["follows"]["enabled"]
+              or cfg["arr"]["calendar_enabled"] or any(d.get("enabled") for d in cfg["digests"]))),
+        ("digest", "Schedule a digest",
+         "On <a href='/digests'>Digests</a>, set the day and time, choose the sections and who gets it, then preview it. "
+         "You can have several, such as a weekly one for everyone and a daily one for yourself.",
+         any(d.get("enabled") for d in cfg["digests"])),
+        ("users", "Check your users",
+         "The <a href='/users'>Users</a> page shows everyone MediaMailer knows and where their email address came from. "
+         "Type an address in to override it, or tick an opt-out for someone who doesn't want a certain email.",
+         False),
+    ]
+    return [{"id": i, "title": t, "html": h, "done": bool(d)} for i, t, h, d in steps]
+
+
+def faq(cfg: dict) -> list[dict]:
+    """[{title, items: [(question, html)]}]"""
+    n = names(cfg)
+    server, req, seerr = escape(n["server_or"]), escape(n["requests_or"]), escape(n["seerr"])
+    sending = [
+        ("An email didn't arrive. Where do I look?",
+         "<ol><li>Open <a href='/logs'>Logs</a> and find the email. <strong>Error</strong> shows what the mail server said.</li>"
+         "<li><strong>Queued</strong> means it's waiting for quiet hours to end or being combined with others (Settings → Delivery).</li>"
+         "<li><strong>Skipped</strong> means that address bounced before. Fix it on <a href='/users'>Users</a>, then press <em>Retry address</em>.</li>"
+         "<li>If it says sent, check the spam folder.</li></ol>"),
+        ("My mail password is rejected.",
+         "Most providers want an app password instead of your normal one. For Gmail, turn on 2-Step Verification first, then make one at "
+         "<code>myaccount.google.com/apppasswords</code>. Port 587 goes with STARTTLS, and port 465 goes with SSL."),
+        ("How do I see an email before my users do?",
+         "Every email on the <a href='/emails'>Emails</a> page has a live preview and a <strong>Send test</strong> button that only goes to the address you type."),
+        ("Can people choose what they get?",
+         "Yes. Set MediaMailer's public URL in Settings → General and emails include a <em>Manage email preferences</em> link. "
+         "It needs an address your users can open."),
+        ("Can it send push notifications too?",
+         "Yes, through Apprise (Discord, Telegram, ntfy, Pushover and more). Turn it on in Settings → Push notifications, then set each person to email, push or both on Users."),
+    ]
+    requests = [
+        ("Request emails aren't being sent.",
+         f"Check these in order: request emails are switched on in Settings; {req}'s webhook points at MediaMailer; the event is ticked in both apps; "
+         "and the person has an email address on <a href='/users'>Users</a>. The webhook's test button should add a line to <a href='/logs'>Logs</a>."),
+        ("The webhook says unauthorized.",
+         "If you set a webhook secret here, put the same value in the webhook's Authorization header. With no secret set, "
+         "MediaMailer only accepts webhooks from your own network."),
+        ("Who gets issue emails?",
+         "Admins get all of them. The person who reported the issue also hears about comments, when it's resolved and when it's reopened. "
+         "Nobody is emailed about their own comment."),
+    ]
+    if n["requests"] != "Ombi":
+        requests += [
+            ("Why do game and auto-requested emails need an API key?",
+             f"{seerr} doesn't send those events to webhooks, so MediaMailer reads them from its API. Game requests (SeerrNG only) are checked every 5 minutes."),
+            ("Which emails can MediaMailer not send?",
+             "Password resets, and SeerrNG's “a title you follow is now available”. SeerrNG doesn't share those with other apps, "
+             "so they only come from its own email settings."),
+        ]
+    watch = [
+        ("The Users page is empty.",
+         "Users come from Tautulli. Check its URL and API key in Settings." if n["type"] == "plex"
+         else f"Users come from {server}. Check its URL and API key in Settings." if n["type"] != "none"
+         else "Users come from your media server, and none is set. You can still email custom addresses from a digest."),
+        ("Stats or recaps are empty.",
+         f"They need play history from {escape(n['history_or'])}. It only counts what was watched after that was installed."),
+        ("Will turning on the welcome email message everyone I already have?",
+         "No. The first check records the people you have now without emailing them. Only people who show up later are welcomed."),
+        ("Does MediaMailer remove inactive people?",
+         f"No. It can warn them and flag them for you. Removing access is something you do in {server}."),
+    ]
+    app = [
+        ("How do I update?",
+         "On Unraid, use <strong>Check for Updates</strong> on the Docker tab. With Docker Compose, run "
+         "<code>docker compose pull &amp;&amp; docker compose up -d</code>. <a href='/changelog'>What's new</a> lists every version."),
+        ("How do I back it up or move it?",
+         "Use Settings → Backup &amp; restore, or copy the <code>/config</code> folder. Passwords and keys are encrypted with a key in the same folder, so keep the folder together."),
+        ("Can I open it to the internet?",
+         "Keep port 8484 on your own network. To share past newsletters, set an archive domain in Settings → General: that address only serves the "
+         "archive and the preference pages, never this site."),
+        ("Can other people help run it?",
+         "Yes. On your <a href='/security'>account page</a> you can add admins, or viewers who can look but not change anything. Two-factor sign-in is there too."),
+        ("How do I use a theme for one email only?",
+         "Open that email on the <a href='/emails'>Emails</a> page and use <strong>Look</strong>. Anything you leave alone follows the theme in Settings."),
+        ("What can I put in the wording?",
+         "Click a placeholder under the text box to insert it. <code>{media_app}</code> and <code>{request_app}</code> become the names of the "
+         "services you've connected, and the built-in texts leave out sentences about services you don't use."),
+    ]
+    return [{"title": t, "items": i} for t, i in
+            (("Sending", sending), ("Requests and issues", requests), ("Users and stats", watch), ("Running MediaMailer", app))]

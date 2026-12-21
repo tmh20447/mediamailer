@@ -19,6 +19,7 @@ Design notes:
 import time
 
 from .. import auth, db, emailmeta, mailer, userdir
+from ..names import names
 from ..integrations.overseerr import Overseerr
 from .. import media as msrc
 from ..integrations.tautulli import Tautulli
@@ -82,12 +83,12 @@ def sync(cfg: dict) -> dict:
     o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
     t = msrc.history_source(cfg)
     if not (o.configured and t.configured):
-        return {"error": f"Overseerr and {msrc.history_label(cfg)} must both be configured"}
+        return {"error": f"{names(cfg)['requests_or']} and {msrc.history_label(cfg)} must both be configured"}
 
     try:
         reqs = o.requests(limit=int(fc.get("scan_limit", 2000)))
     except Exception as e:  # noqa: BLE001
-        return {"error": f"Overseerr requests failed: {e}"}
+        return {"error": f"Reading requests failed: {e}"}
 
     plays = _plays_by_rating_key(t)
     seen = 0
@@ -203,7 +204,7 @@ def run(cfg: dict, force: bool = False) -> dict:
     if not batch:
         return {"sent": 0, "note": "nothing due"}
 
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     sent = 0
     for item in batch:
         html = mailer.render(

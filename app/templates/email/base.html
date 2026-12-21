@@ -13,11 +13,10 @@
   u + .body .gm-b, u + .body .gm-b > .gm-d { display:block; }
 </style>
 </head>
-{#- Look matches Seerr's notification emails: gray-900 page, centred logo,
-    bordered gray card, indigo call-to-action button. -#}
-{% set accent = theme.accent if theme and theme.accent else '#6366f1' %}
-{% set bg = theme.bg if theme and theme.bg else '#111827' %}
-{% set card = theme.card_bg if theme and theme.card_bg else '#1f2937' %}
+{#- Centred logo, one bordered card, one call-to-action button. Colors come from the theme. -#}
+{% set accent = theme.accent if theme and theme.accent else '#c8ccd2' %}
+{% set bg = theme.bg if theme and theme.bg else '#000000' %}
+{% set card = theme.card_bg if theme and theme.card_bg else '#0a0a0a' %}
 {% set fg = theme.accent_fg if theme and theme.accent_fg else '#ffffff' %}
 {% set header_title = (theme.header_title if theme and theme.header_title else server_name) %}
 {% set GS = '<span class="gm-s"><span class="gm-d">' %}{% set GE = '</span></span>' %}
@@ -65,7 +64,7 @@
     {% endif %}
 
     <tr><td align="center" style="padding:28px 16px 0;color:#9ca3af;font-size:12px;line-height:1.6;text-align:center;">
-      {{ GS|safe }}{{ (theme.footer_text if theme and theme.footer_text else none) or footer_note | default("You're receiving this because you have access to this Plex server.") }}{{ GE|safe }}
+      {{ GS|safe }}{{ (theme.footer_text if theme and theme.footer_text else none) or footer_note | default("You're receiving this because you have access to " ~ server_name ~ ".") }}{{ GE|safe }}
       {% if prefs_url %}<br><a href="{{ prefs_url }}" style="color:#9ca3af;text-decoration:underline;">{{ t('Manage email preferences', lang) }}</a>{% endif %}
     </td></tr>
   </table>

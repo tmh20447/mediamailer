@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% set n = sys_names() %}
 <div class="page-head"><div><h1>Emails</h1><p>Every email MediaMailer sends: turn it on or off, edit the words, see it as your users will.</p></div></div>
 <style>
   .wrap { max-width: 1480px; }
@@ -11,11 +12,11 @@
   .em-group:first-child { margin-top: 2px; }
   .em-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; color: var(--text); font-size: 13px; border: 1px solid transparent; }
   .em-item:hover { background: rgba(255,255,255,.04); text-decoration: none; }
-  .em-item.active { background: rgba(245,165,36,.10); border-color: rgba(245,165,36,.35); }
+  .em-item.active { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
   .em-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #404040; }
   .em-dot.on { background: var(--green); box-shadow: 0 0 0 3px rgba(52,211,153,.15); }
   .em-dot.manual { background: transparent; border: 1.5px solid #737373; }
-  .em-item .tag { margin-left: auto; font-size: 10px; color: var(--accent2); border: 1px solid rgba(245,165,36,.35); border-radius: 999px; padding: 0 6px; }
+  .em-item .tag { margin-left: auto; font-size: 10px; color: var(--accent2); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 999px; padding: 0 6px; }
   .em-head { display: flex; align-items: flex-start; gap: 12px; }
   .em-head h2 { margin: 0 0 4px; font-size: 18px; }
   .em-head .desc { color: var(--muted); font-size: 12.5px; margin: 0; }
@@ -97,7 +98,7 @@
       <div class="grid">
         <div><label>Accent color</label>
           <div class="color-row">
-            <input type="color" id="s-accent" value="{{ style.accent or theme.accent or '#6366f1' }}">
+            <input type="color" id="s-accent" value="{{ style.accent or theme.accent or '#c8ccd2' }}">
             <label class="check" style="margin:0;font-size:12.5px;"><input type="checkbox" id="s-accent-on" {{ 'checked' if style.accent }}> override</label>
           </div></div>
         <div><label>Header text</label>
@@ -115,7 +116,7 @@
       </div>
       <div class="grid" style="margin-top:10px;">
         <div><label>Button text <span class="muted">(optional)</span></label>
-          <input type="text" id="s-button_text" value="{{ style.button_text }}" placeholder="e.g. Open Plex"></div>
+          <input type="text" id="s-button_text" value="{{ style.button_text }}" placeholder="e.g. Open {{ n.server or 'the library' }}"></div>
         <div><label>Button link</label>
           <input type="text" id="s-button_url" value="{{ style.button_url }}" placeholder="https://app.plex.tv"></div>
       </div>

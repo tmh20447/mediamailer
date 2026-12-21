@@ -26,7 +26,7 @@ def run(cfg: dict) -> dict:
     remove_days = ic.get("remove_after_days", 0)
     exempt = {u.lower() for u in ic.get("exempt_users", [])}
     now = time.time()
-    server_name = cfg.get("server_name", "Plex")
+    server_name = cfg.get("server_name", "Media Server")
     warned, flagged = [], []
 
     for u in userdir.get_users(cfg):
@@ -71,7 +71,7 @@ def run(cfg: dict) -> dict:
                                    friendly_name=u["friendly_name"],
                                    last_seen=seen_human),
             last_seen_human=seen_human,
-            footer_note="You're receiving this because you have access to this Plex server.",
+            footer_note=f"You're receiving this because you have access to {server_name}.",
         )
         if mailer.send(cfg, "inactivity", u["email"], subject, html):
             db.set_warned(uname)

@@ -61,8 +61,8 @@ def enrich_theme(theme: dict | None) -> dict:
     accent_text = accent adjusted for contrast against the card background;
     accent_fg   = black/white text for use ON accent-colored backgrounds."""
     t = dict(theme or {})
-    accent = t.get("accent") or "#6366f1"
-    card = t.get("card_bg") or "#1f2937"
+    accent = t.get("accent") or "#c8ccd2"
+    card = t.get("card_bg") or "#0a0a0a"
     lc = _luma(card)
     at = accent
     for _ in range(30):
@@ -72,6 +72,13 @@ def enrich_theme(theme: dict | None) -> dict:
     t["accent_text"] = at
     t["accent_fg"] = "#111827" if _luma(accent) >= 140 else "#ffffff"
     t["light"] = lc >= 160
+    # The poster box in request emails stays dark on light themes.
+    box = "#111827" if t["light"] else (t.get("bg") or "#000000")
+    t["box"] = box
+    try:
+        t["box_rgb"] = ",".join(str(int(box[i:i + 2], 16)) for i in (1, 3, 5))
+    except ValueError:
+        t["box"], t["box_rgb"] = "#111827", "17,24,39"
     t.setdefault("header_align", "left")
     return t
 
@@ -232,7 +239,7 @@ def send(cfg: dict, kind: str, to: str, subject: str, html: str,
 
     msg = MIMEMultipart("related")
     msg["Subject"] = subject
-    msg["From"] = formataddr((smtp["from_name"] or "Plex", smtp["from_email"]))
+    msg["From"] = formataddr((smtp["from_name"] or "Media Server", smtp["from_email"]))
     msg["To"] = to
     alt = MIMEMultipart("alternative")
     alt.attach(MIMEText("This email requires an HTML-capable client.", "plain"))
@@ -303,8 +310,8 @@ def flush_outbox(cfg: dict, force: bool = False) -> int:
         else:
             from . import push
             entries = [{"subject": r["subject"], "text": push.to_text(r["html"], 280)} for r in items]
-            subject = f"{len(items)} updates from {cfg.get('server_name', 'Plex')}"
-            html = render("updates.html", server_name=cfg.get("server_name", "Plex"),
+            subject = f"{len(items)} updates from {cfg.get('server_name', 'Media Server')}"
+            html = render("updates.html", server_name=cfg.get("server_name", "Media Server"),
                           theme=cfg.get("email_theme", {}), entries=entries, subject=subject)
             ok = send(cfg, "batch", to, subject, html, bcc=bcc or None, queue=False)
         db.outbox_delete(r["id"] for r in items)

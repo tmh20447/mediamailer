@@ -51,7 +51,7 @@ def _is_auto_request(cfg: dict, payload: dict) -> bool:
     try:
         return bool(o.request(rid).get("isAutoRequest"))
     except Exception as e:  # noqa: BLE001
-        db.applog("warn", f"Could not look up Seerr request {rid}: {e}")
+        db.applog("warn", f"Could not look up request {rid}: {e}")
         return False
 
 
@@ -68,10 +68,10 @@ def _deliver(cfg: dict, ntype: str, recipients: list[str], *, kind: str = "reque
     else:
         message = emailmeta.text(cfg, "request", f"{ntype}_message", headline=headline, **tvars)
     html = mailer.render(
-        "request.html", server_name=cfg.get("server_name", "Plex"),
+        "request.html", server_name=cfg.get("server_name", "Media Server"),
         theme=emailmeta.theme_for(cfg, f"request_{ntype}"),
         headline=headline, media_title=media_title, year=year, status_label=headline,
-        badge_color=emailmeta.BADGE.get(ntype, "#6366f1"), message=message, quote=quote,
+        badge_color=emailmeta.BADGE.get(ntype), message=message, quote=quote,
         poster=poster, backdrop=backdrop, media_url=media_url, requested_by=requested_by,
         extra=list(extra), action_label=action_label, footer_note=footer_note)
     subject = emailmeta.request_subject(cfg, ntype, headline=headline, **tvars)
@@ -120,7 +120,7 @@ def _handle_issue(cfg: dict, ntype: str, payload: dict) -> dict:
     recipients = [e for e in _unique([reporter_email, *_admin_copies(cfg)])
                   if e.lower() != author.strip().lower()]
     if not recipients:
-        db.applog("info", f"Seerr {ntype} for '{title}': nobody to email")
+        db.applog("info", f"{ntype} for '{title}': nobody to email")
         return {"skipped": "no recipients"}
     art, _mtype, _tmdb = _artwork(cfg, payload)
     base, iid = _seerr_url(cfg), issue.get("issue_id")
@@ -135,7 +135,7 @@ def _handle_issue(cfg: dict, ntype: str, payload: dict) -> dict:
         quote=(comment.get("comment_message") if ntype == "ISSUE_COMMENT" else payload.get("message")) or "",
         media_url=f"{base}/issues/{iid}" if base and iid else "",
         extra=extra + _extra(payload), action_label="View issue",
-        footer_note=f"You're receiving this because of an issue reported on {cfg.get('server_name') or 'Plex'}.",
+        footer_note=f"You're receiving this because of an issue reported on {cfg.get('server_name') or 'Media Server'}.",
         **art)
 
 
@@ -146,7 +146,7 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
     ntype = payload.get("notification_type", "")
     notify_on = cfg["requests"]["notify_on"]
     if ntype == "TEST_NOTIFICATION":
-        db.applog("info", "Received Overseerr test notification")
+        db.applog("info", "Received a request app test notification")
         return {"ok": "test received"}
     if (ntype in ("MEDIA_PENDING", "MEDIA_AUTO_APPROVED") and "MEDIA_AUTO_REQUESTED" in notify_on
             and _is_auto_request(cfg, payload)):
@@ -162,7 +162,7 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
     requested_by = _email_for(cfg, req.get("requestedBy_email") or by.get("email"), username,
                               payload.get("_source") or "")
     if not requested_by:
-        db.applog("warn", f"Overseerr webhook {ntype} for '{media_title}': no requester email found")
+        db.applog("warn", f"Request webhook {ntype} for '{media_title}': no requester email found")
         return {"error": "no requester email"}
 
     art, mtype, tmdb = _artwork(cfg, payload)
@@ -186,7 +186,7 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
         cfg, ntype, [requested_by], media_title=media_title, seerr_message=payload.get("message"),
         user=username or "", media_url=media_url, requested_by=username or "", extra=extra,
         action_label=media.watch_label(cfg) if ntype == "MEDIA_AVAILABLE" and mtype in ("movie", "tv") else "View request",
-        footer_note=f"You're receiving this because you made a request on {cfg.get('server_name') or 'Plex'}.",
+        footer_note=f"You're receiving this because you made a request on {cfg.get('server_name') or 'Media Server'}.",
         bcc=cfg["admin"]["admin_emails"] if cfg["requests"].get("bcc_admin") else None, **art)
 
 
@@ -238,7 +238,7 @@ def software_check(cfg: dict) -> dict:
             poster=posters.cdn(cfg, r.get("coverUrl") or "", "poster"),
             media_url=f"{_seerr_url(cfg)}/requests/status?softwareRequestId={r['id']}",
             extra=[{"name": "Platform", "value": platform}] if platform else [],
-            footer_note=f"You're receiving this because of a request on {cfg.get('server_name') or 'Plex'}.")
+            footer_note=f"You're receiving this because of a request on {cfg.get('server_name') or 'Media Server'}.")
         sent += 1 if res["sent"] else 0
     db.kv_touch(SOFTWARE_POLL)
     return {"checked": len(rows), "sent": sent, "baseline": baseline}
