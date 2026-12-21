@@ -1,153 +1,173 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-  .wz { max-width: 760px; }
+  .wz { max-width: 820px; }
   .steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 20px; padding: 0; list-style: none; }
-  .steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px;
-    background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--muted); font-size: 12.5px; font-weight: 500; }
-  .steps li .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--raise);
-    font: 600 11px var(--mono); }
-  .steps li.on { color: var(--text); box-shadow: 0 0 0 1px rgba(245,165,36,.5); }
-  .steps li.on .n { background: var(--accent); color: #000; }
-  .steps li.done { color: #6ee7b7; }
-  .steps li.done .n { background: rgba(52,211,153,.15); color: #6ee7b7; }
+  .steps button { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--muted); font: 500 12.5px inherit; font-family: inherit; }
+  .steps .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--raise); font: 600 11px var(--mono); }
+  .steps .on button { color: var(--text); box-shadow: 0 0 0 1px rgba(245,165,36,.5); }
+  .steps .on .n { background: var(--accent); color: #000; }
+  .steps .done:not(.on) button { color: #6ee7b7; }
+  .steps .done:not(.on) .n { background: rgba(52,211,153,.15); color: #6ee7b7; }
+  .steps .skipped:not(.on) button { text-decoration: line-through; }
   .step h2 { font-size: 20px; margin-bottom: 6px; }
   .step .lead { color: var(--muted); margin: 0 0 18px; }
-  .step .row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
-  .step .foot { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .step .foot .grow { flex: 1; }
-  .result { font-size: 13px; margin-top: 10px; min-height: 18px; }
-  .result.ok { color: #6ee7b7; } .result.err { color: #fca5a5; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 10px; border: 0; padding: 0; margin: 0 0 16px; }
+  .opts legend { padding: 0; margin-bottom: 8px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+  .opt { position: relative; display: block; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg2); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+  .opt:hover { background: var(--raise); }
+  .opt:has(input:checked) { box-shadow: 0 0 0 2px var(--accent); }
+  .opt:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 3px; }
+  .opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .opt b { display: block; color: var(--text); font-size: 14px; font-weight: 600; }
+  .opt span { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; font-weight: 400; }
+  .cfg { padding: 16px 0 4px; border-top: 1px solid var(--line); }
+  .cfg h3 { margin: 0 0 6px; font-size: 15px; }
+  .cfg .help { color: var(--muted); font-size: 13px; margin: 0 0 12px; overflow-wrap: anywhere; }
+  .row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .row2 .check { grid-column: 1 / -1; margin: 0; }
+  .mail { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); margin: 0; cursor: pointer; }
+  .mail input { margin-top: 3px; accent-color: var(--accent); width: 15px; height: 15px; flex: none; } .mail b { display: block; font-size: 14px; } .mail span span { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+  .mail.off { opacity: .55; cursor: default; }
+  .foot { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .foot .grow { flex: 1; }
+  .result { font-size: 13px; min-height: 18px; } .result.ok { color: #6ee7b7; } .result.err { color: #fca5a5; }
 </style>
 <div class="wz">
-<div class="page-head"><div><h1>Set up MediaMailer</h1><p>Five quick steps. You can skip any of them and come back from Settings.</p></div></div>
-
-<ol class="steps" id="steps" aria-label="Setup steps">
-  <li data-i="0"><span class="n">1</span>Mail server</li>
-  <li data-i="1"><span class="n">2</span>Plex</li>
-  <li data-i="2"><span class="n">3</span>Tautulli</li>
-  <li data-i="3"><span class="n">4</span>Seerr</li>
-  <li data-i="4"><span class="n">5</span>Try it</li>
-</ol>
-
-<section class="card step" data-step="0" data-section="smtp" data-test="smtp">
-  <h2>Mail server</h2>
-  <p class="lead">MediaMailer sends through your own email account. For Gmail, make an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a> and use smtp.gmail.com, port 587.</p>
-  <div class="row2">
-    <div><label for="w-host">SMTP host</label><input id="w-host" data-k="host" type="text" value="{{ cfg.smtp.host }}" placeholder="smtp.gmail.com"></div>
-    <div><label for="w-port">Port</label><input id="w-port" data-k="port" type="number" value="{{ cfg.smtp.port or 587 }}"></div>
-  </div>
-  <div class="row2">
-    <div><label for="w-user">Username</label><input id="w-user" data-k="username" type="text" value="{{ cfg.smtp.username }}" autocomplete="off"></div>
-    <div><label for="w-pass">Password {% if cfg.smtp.password %}(saved){% endif %}</label><input id="w-pass" data-k="password" type="password" placeholder="{{ 'leave blank to keep' if cfg.smtp.password }}"></div>
-  </div>
-  <div class="row2">
-    <div><label for="w-fname">From name</label><input id="w-fname" data-k="from_name" type="text" value="{{ cfg.smtp.from_name }}" placeholder="Plex"></div>
-    <div><label for="w-femail">From address</label><input id="w-femail" data-k="from_email" type="email" value="{{ cfg.smtp.from_email }}" placeholder="you@gmail.com"></div>
-  </div>
-  <label class="check"><input type="checkbox" data-k="use_tls" {{ 'checked' if cfg.smtp.use_tls }}> STARTTLS (port 587)</label>
-  <label class="check"><input type="checkbox" data-k="use_ssl" {{ 'checked' if cfg.smtp.use_ssl }}> SSL (port 465)</label>
-  <div class="result" role="status"></div>
-  <div class="foot"><button class="btn secondary" data-act="test">Test connection</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
-</section>
-
-<section class="card step" data-step="1" data-section="plex" data-test="plex" hidden>
-  <h2>Plex</h2>
-  <p class="lead">Used for your server's name, library scans and availability checks. <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/" target="_blank" rel="noopener">How to find your Plex token</a>. Running Jellyfin or Emby instead? Skip this and the Tautulli step, and pick your server in <a href="/settings">Settings → Media server</a>.</p>
-  <div class="row2">
-    <div><label for="w-purl">Plex URL</label><input id="w-purl" data-k="url" type="text" value="{{ cfg.plex.url if cfg.plex.url != 'http://' }}" placeholder="http://192.168.1.10:32400"></div>
-    <div><label for="w-ptok">Token {% if cfg.plex.token %}(saved){% endif %}</label><input id="w-ptok" data-k="token" type="password" placeholder="{{ 'leave blank to keep' if cfg.plex.token }}"></div>
-  </div>
-  <div class="result" role="status"></div>
-  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn secondary" data-act="test">Test</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
-</section>
-
-<section class="card step" data-step="2" data-section="tautulli" data-test="tautulli" hidden>
-  <h2>Tautulli</h2>
-  <p class="lead">Strongly recommended: users, watch history, recently added and stats all come from Tautulli. The API key is in Tautulli → Settings → Web Interface.</p>
-  <div class="row2">
-    <div><label for="w-turl">Tautulli URL</label><input id="w-turl" data-k="url" type="text" value="{{ cfg.tautulli.url }}" placeholder="http://192.168.1.10:8181"></div>
-    <div><label for="w-tkey">API key {% if cfg.tautulli.api_key %}(saved){% endif %}</label><input id="w-tkey" data-k="api_key" type="password" placeholder="{{ 'leave blank to keep' if cfg.tautulli.api_key }}"></div>
-  </div>
-  <div class="result" role="status"></div>
-  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn secondary" data-act="test">Test</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
-</section>
-
-<section class="card step" data-step="3" data-section="overseerr" data-test="overseerr" hidden>
-  <h2>Seerr</h2>
-  <p class="lead">Overseerr, Jellyseerr or Seerr: request emails and users' email addresses. The API key is in Settings → General.</p>
-  <div class="row2">
-    <div><label for="w-ourl">Seerr URL (from MediaMailer)</label><input id="w-ourl" data-k="url" type="text" value="{{ cfg.overseerr.url }}" placeholder="http://192.168.1.10:5055"></div>
-    <div><label for="w-okey">API key {% if cfg.overseerr.api_key %}(saved){% endif %}</label><input id="w-okey" data-k="api_key" type="password" placeholder="{{ 'leave blank to keep' if cfg.overseerr.api_key }}"></div>
-  </div>
-  <div><label for="w-opub">Public address your users open (optional)</label><input id="w-opub" data-k="public_url" type="text" value="{{ cfg.overseerr.public_url }}" placeholder="https://requests.example.com"></div>
-  <p class="muted small">Then in Seerr → Settings → Notifications → Webhook, set the URL to <code id="hook-url">http://&lt;this-server&gt;:8484/webhook/overseerr</code>.</p>
-  <div class="result" role="status"></div>
-  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn secondary" data-act="test">Test</button><span class="grow"></span><button class="btn secondary" data-act="skip">Skip</button><button class="btn" data-act="next">Save and continue</button></div>
-</section>
-
-<section class="card step" data-step="4" hidden>
-  <h2>Try it</h2>
-  <p class="lead">Send yourself a sample email. If it arrives, you're set: next, turn on the emails you want.</p>
-  <div class="row2">
-    <div><label for="w-name">Server name in emails</label><input id="w-name" type="text" value="{{ cfg.server_name }}" placeholder="Plex"></div>
-    <div><label for="test-email-to">Send the sample to</label><input id="test-email-to" type="email" value="{{ cfg.smtp.from_email }}" placeholder="you@example.com"></div>
-  </div>
-  <div class="result" role="status"></div>
-  <div class="foot"><button class="btn secondary" data-act="back">Back</button><button class="btn" data-act="sample">Send sample email</button><span class="grow"></span><a class="btn secondary" href="/emails">Choose emails</a><a class="btn secondary" href="/digests">Set up a digest</a><a class="btn ghost" href="/">Finish</a></div>
-</section>
+<div class="page-head"><div><h1>Set up MediaMailer</h1><p>Pick the services you use. You can skip any step and come back from Settings.</p></div></div>
+<ol class="steps" id="steps" aria-label="Setup steps"></ol>
+<section class="card step" id="step" aria-live="polite"></section>
 </div>
 
 <script>
 (function () {
-  const steps = [...document.querySelectorAll('.step')];
-  const dots = [...document.querySelectorAll('#steps li')];
-  const hook = document.getElementById('hook-url');
-  if (hook) hook.textContent = location.origin + '/webhook/overseerr';
-  let cur = 0;
-  function show(i) {
-    cur = Math.max(0, Math.min(steps.length - 1, i));
-    steps.forEach((s, k) => s.hidden = k !== cur);
-    dots.forEach((d, k) => { d.classList.toggle('on', k === cur); d.classList.toggle('done', k < cur); });
-    const f = steps[cur].querySelector('input'); if (f) f.focus();
-    history.replaceState(null, '', '#step-' + (cur + 1));
-  }
-  function values(step) {
-    const out = {};
-    step.querySelectorAll('[data-k]').forEach(el => { out[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; });
-    return out;
-  }
-  function say(step, ok, msg) {
-    const r = step.querySelector('.result'); r.className = 'result ' + (ok ? 'ok' : 'err'); r.textContent = msg;
+  let S = {{ wizard | tojson }};
+  const marks = {}, box = document.getElementById('step'), nav = document.getElementById('steps');
+  const testTo = {{ (cfg.smtp.from_email or '') | tojson }};
+  let cur = 0, typed = {}, chosen = {};
+  Object.entries(S.picked).forEach(([k, v]) => { if (v && v.length) marks[k] = 'done'; });
+
+  function el(tag, props, ...kids) {
+    const e = document.createElement(tag);
+    Object.entries(props || {}).forEach(([k, v]) => {
+      if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v);
+    });
+    e.append(...kids.filter(k => k !== null && k !== undefined));
+    return e;
   }
   async function post(url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return r.json().catch(() => ({ ok: false, message: 'Unexpected response (' + r.status + ')' }));
-  }
-  steps.forEach(step => step.addEventListener('click', async (ev) => {
-    const btn = ev.target.closest('[data-act]'); if (!btn) return;
-    const act = btn.dataset.act;
-    if (act === 'back') return show(cur - 1);
-    if (act === 'skip') return show(cur + 1);
-    btn.disabled = true;
     try {
-      if (act === 'test') {
-        const d = await post('/api/test/' + step.dataset.test, values(step)); say(step, d.ok !== false, d.message);
-      } else if (act === 'next') {
-        const d = await post('/api/wizard/' + step.dataset.section, values(step));
-        if (d.ok) show(cur + 1); else say(step, false, d.message);
-      } else if (act === 'sample') {
-        await post('/api/wizard/app', { server_name: document.getElementById('w-name').value });
-        const fd = new FormData(); fd.append('to', document.getElementById('test-email-to').value);
-        const r = await fetch('/action/test-email', { method: 'POST', body: fd });
-        const d = await r.json().catch(() => ({ ok: false, message: 'Unexpected response' }));
-        say(step, d.ok !== false, d.message);
-      }
-    } catch (e) { say(step, false, 'Request failed: ' + e); }
-    finally { btn.disabled = false; }
-  }));
-  const m = location.hash.match(/step-(\d)/);
-  show(m ? +m[1] - 1 : 0);
+      const form = body instanceof FormData;
+      const r = await fetch(url, { method: 'POST', body: form ? body : JSON.stringify(body),
+                                   headers: form ? {} : { 'Content-Type': 'application/json' } });
+      return await r.json();
+    } catch (e) { return { ok: false, message: 'Request failed. Is MediaMailer still running?' }; }
+  }
+  const say = (node, d) => { node.className = 'result ' + (d.ok !== false ? 'ok' : 'err'); node.textContent = d.message || ''; };
+  const value = p => p in typed ? typed[p] : (S.values[p] ?? '');
+  const picks = st => chosen[st.id] ?? (st.multi ? [...(S.picked[st.id] || [])] : (S.picked[st.id] ? [S.picked[st.id]] : []));
+  const usable = i => S.steps[i].options.length || ['emails', 'try'].includes(S.steps[i].id);
+  function go(i, dir) {
+    while (i > 0 && i < S.steps.length - 1 && !usable(i)) i += dir || 1;   // e.g. no history step without a server
+    cur = Math.max(0, Math.min(S.steps.length - 1, i));
+    history.replaceState(null, '', '#step-' + (cur + 1));
+    draw();
+    const h = box.querySelector('h2'); h.tabIndex = -1; h.style.outline = 'none'; h.focus();
+  }
+  function field(f) {
+    const id = 'w-' + f.path.replace('.', '-');
+    if (f.kind === 'checkbox') return el('label', { class: 'check' },
+      el('input', { type: 'checkbox', checked: !!value(f.path), onchange: e => { typed[f.path] = e.target.checked; } }), ' ' + f.label);
+    const saved = S.saved.includes(f.path);
+    return el('div', {}, el('label', { for: id, htmlFor: id }, f.label + (saved ? ' (saved)' : '')),
+      el('input', { id, type: f.kind, value: value(f.path), placeholder: saved ? 'leave blank to keep' : f.placeholder,
+                    autocomplete: f.kind === 'password' ? 'new-password' : 'off', oninput: e => { typed[f.path] = e.target.value; } }));
+  }
+  function details(o, showName) {
+    if (!o.help && !o.fields.length) return null;
+    const res = el('div', { class: 'result', role: 'status' });
+    const test = o.test && el('button', { class: 'btn secondary small', type: 'button', onclick: async e => {
+      e.target.disabled = true;
+      const body = { ...(o.test_body || {}) };
+      o.fields.forEach(f => { body[f.param] = value(f.path); });
+      say(res, await post('/api/test/' + o.test, body)); e.target.disabled = false;
+    } }, 'Test connection');
+    return el('div', { class: 'cfg' }, showName ? el('h3', {}, o.label) : null,
+      o.help ? el('p', { class: 'help' }, o.help.replace('{hook}', location.origin)) : null,
+      el('div', { class: 'row2' }, ...o.fields.map(field)), test || null, res);
+  }
+  function drawOptions(st) {
+    const sel = picks(st), groups = {};
+    st.options.forEach(o => (groups[o.group || ''] ??= []).push(o));
+    const out = Object.entries(groups).map(([g, list]) => el('fieldset', { class: 'opts' },
+      g ? el('legend', {}, g) : null, ...list.map(o => el('label', { class: 'opt' },
+        el('input', { type: st.multi ? 'checkbox' : 'radio', name: 'opt-' + st.id, value: o.id, checked: sel.includes(o.id), onchange: e => {
+          chosen[st.id] = st.multi ? (e.target.checked ? [...picks(st), o.id] : picks(st).filter(x => x !== o.id)) : [o.id];
+          if (o.preset) Object.assign(typed, o.preset);
+          draw(); const again = box.querySelector(`input[value="${o.id}"]`); if (again) again.focus();
+        } }), el('b', {}, o.label), o.blurb ? el('span', {}, o.blurb) : null))));
+    st.options.filter(o => sel.includes(o.id)).forEach(o => out.push(details(o, st.multi)));
+    return out;
+  }
+  function drawEmails() {
+    typed.emails ??= Object.fromEntries(S.emails.map(e => [e.id, e.on]));
+    const rows = S.emails.map(e => el('label', { class: 'mail' + (e.ok ? '' : ' off') },
+      el('input', { type: 'checkbox', disabled: !e.ok, checked: e.ok && typed.emails[e.id],
+                    onchange: ev => { typed.emails[e.id] = ev.target.checked; } }),
+      el('span', {}, el('b', {}, e.label), el('span', {}, e.ok ? e.desc : 'Needs ' + e.needs))));
+    return [...rows, el('div', { class: 'cfg' }, el('label', { htmlFor: 'w-admin' }, 'Your email address, for admin alerts'),
+      el('input', { id: 'w-admin', type: 'email', placeholder: 'you@example.com', value: typed.admin ?? S.admin_email,
+                    oninput: e => { typed.admin = e.target.value; } }))];
+  }
+  function drawTry() {
+    return [el('div', { class: 'row2' },
+      el('div', {}, el('label', { htmlFor: 'w-name' }, 'Server name in emails'), el('input', { id: 'w-name', type: 'text', value: S.server_name })),
+      el('div', {}, el('label', { htmlFor: 'w-to' }, 'Send the sample to'),
+        el('input', { id: 'w-to', type: 'email', value: S.admin_email || value('smtp.from_email') || testTo, placeholder: 'you@example.com' })))];
+  }
+  async function save(st, res) {
+    if (st.id === 'emails') return post('/api/wizard/emails', { admin_email: typed.admin ?? S.admin_email,
+      emails: Object.fromEntries(S.emails.filter(e => e.ok).map(e => [e.id, !!typed.emails[e.id]])) });
+    const sel = picks(st);
+    if (!sel.length) return st.multi ? { ok: true, skip: true } : { ok: false, message: 'Pick an option, or skip this step.' };
+    return post('/api/wizard/step', { step: st.id, picks: sel.map(id => {
+      const o = st.options.find(x => x.id === id);
+      return { option: id, values: Object.fromEntries(o.fields.map(f => [f.path, value(f.path)])) };
+    }) });
+  }
+  function draw() {
+    const st = S.steps[cur], last = cur === S.steps.length - 1;
+    nav.replaceChildren(...S.steps.map((s, i) => usable(i) ? el('li', { class: [i === cur ? 'on' : '', marks[s.id] || ''].join(' ') },
+      el('button', { type: 'button', onclick: () => go(i) }, el('span', { class: 'n' }, marks[s.id] === 'done' && i !== cur ? '✓' : String(S.steps.slice(0, i + 1).filter((_, k) => usable(k)).length)), s.title)) : null).filter(Boolean));
+    const res = el('div', { class: 'result', role: 'status' });
+    const body = st.id === 'emails' ? drawEmails() : last ? drawTry() : drawOptions(st);
+    const back = cur ? el('button', { class: 'btn secondary', type: 'button', onclick: () => go(cur - 1, -1) }, 'Back') : null;
+    const foot = last ? [back, el('button', { class: 'btn', type: 'button', onclick: async e => {
+      e.target.disabled = true;
+      S.server_name = document.getElementById('w-name').value;
+      await post('/api/wizard/app', { server_name: S.server_name });
+      const fd = new FormData(); fd.append('to', document.getElementById('w-to').value);
+      say(res, await post('/action/test-email', fd)); e.target.disabled = false;
+    } }, 'Send sample email'), el('span', { class: 'grow' }), el('a', { class: 'btn secondary', href: '/emails' }, 'Edit emails'),
+      el('button', { class: 'btn ghost', type: 'button', onclick: async () => {
+        await post('/api/wizard/app', { server_name: document.getElementById('w-name').value }); location.href = '/';
+      } }, 'Finish')]
+    : [back, el('span', { class: 'grow' }),
+      el('button', { class: 'btn secondary', type: 'button', onclick: () => { if (marks[st.id] !== 'done') marks[st.id] = 'skipped'; go(cur + 1); } }, 'Skip'),
+      el('button', { class: 'btn', type: 'button', onclick: async e => {
+        e.target.disabled = true;
+        const d = await save(st, res); e.target.disabled = false;
+        if (d.ok === false) return say(res, d);
+        if (d.wizard) { S = d.wizard; typed = {}; chosen = {}; }
+        marks[st.id] = d.skip ? 'skipped' : 'done'; go(cur + 1);
+      } }, 'Save and continue')];
+    box.replaceChildren(el('h2', {}, st.title), el('p', { class: 'lead' }, st.lead), ...body.filter(Boolean), res,
+      el('div', { class: 'foot' }, ...foot.filter(Boolean)));
+  }
+  const m = location.hash.match(/step-(\d+)/);
+  go(m ? +m[1] - 1 : 0);
 })();
 </script>
 {% endblock %}

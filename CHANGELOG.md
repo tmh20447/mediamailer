@@ -12,8 +12,22 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - "Also email admins about issues and about pending or failed game requests" setting, on by default.
 - `{user}` placeholder in request, issue and game emails.
 - 4K requests show their quality in the email.
+- "None" as a media server, for sending only request, book, music or game emails.
+
+### Changed
+- New first-run setup. Each step asks which service you use and only shows that service's fields; Plex and Tautulli are no longer assumed:
+  - **Media server**: Plex, Jellyfin, Emby, Silo or none.
+  - **Watch history**: the choices that work with your server (Tautulli, Playback Reporting, Jellystat, Silo) or none.
+  - **Requests**: SeerrNG, Seerr, Overseerr, Jellyseerr, Ombi or none, with the webhook address to use.
+  - **Other apps**: 16 optional apps for releases, books, music, games, users and monitoring.
+  - **Mail**: presets for Gmail, iCloud, Yahoo, Fastmail and Brevo, or any SMTP server.
+  - **Emails**: choose what to send before you finish.
+- Skipped steps are marked as skipped instead of done.
+- "Watch on Plex" buttons in request emails name your own media server.
+- The Overview page's connection list only shows services that fit your setup.
 
 ### Fixed
+- Admin alerts no longer report Plex as down when your media server isn't Plex.
 - Emails for music, book and comic requests now link to Seerr's requests page instead of having no link.
 
 ## [1.7.0] - 2026-12-20

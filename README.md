@@ -16,6 +16,8 @@ Email newsletters and notifications for your Plex, Jellyfin or Emby server and t
 | **Server**: live streams, Seerr requests to approve, upcoming releases, downloads, storage | **Emails**: edit every email with a live desktop/phone preview |
 | ![Digest schedule editor](docs/screenshots/digests.png) | ![Users merged from Tautulli and Seerr](docs/screenshots/users.png) |
 | **Digests**: scheduled newsletters built from sections | **Users**: merged from Tautulli and Seerr, with per-user opt-outs |
+| ![Setup: pick the services you use](docs/screenshots/setup.png) | ![Setup: choose which emails to send](docs/screenshots/setup-emails.png) |
+| **Setup**: pick your media server, request app and other services; nothing is assumed | **Emails**: choose what gets sent before you finish |
 | ![Branding: upload your own logo](docs/screenshots/branding.png) | <img src="docs/screenshots/login-mobile.png" width="260" alt="Sign-in page on a phone"> |
 | **Branding**: upload your own logo for emails and the app | Works on a phone |
 

@@ -6,7 +6,7 @@ so the editor can preview unsaved changes by passing a modified cfg copy.
 """
 from datetime import datetime
 
-from . import emailmeta, mailer, posters
+from . import emailmeta, mailer, media, posters
 
 NAME = "Alex"
 
@@ -50,9 +50,10 @@ def render_sample(cfg: dict, eid: str) -> tuple[str, str]:
             extra=([{"name": "Issue", "value": "Audio"}, {"name": "Reported by", "value": "Alex"}] if issue
                    else [{"name": "Platform", "value": "Nintendo Switch"}] if game
                    else [{"name": "Requested", "value": "Nov 7, 2026"}]),
-            action_label=("Watch on Plex" if code == "MEDIA_AVAILABLE"
+            action_label=(media.watch_label(cfg) if code == "MEDIA_AVAILABLE"
                           else "View issue" if issue else "View request"),
-            footer_note="You're receiving this because you made a request on Plex.")
+            footer_note=(f"You're receiving this because of an issue reported on {sn}." if issue
+                         else f"You're receiving this because you made a request on {sn}."))
         return subject, html
 
     if eid in ("welcome", "goodbye"):

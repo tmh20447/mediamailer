@@ -16,7 +16,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Respons
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, config, db, emailmeta, mailer, scheduler, userdir
+from . import __version__, auth, config, db, emailmeta, mailer, scheduler, userdir, wizard
 from .integrations import unraid
 from .integrations.arr import Arr
 from .integrations.audiobookshelf import Audiobookshelf
@@ -105,11 +105,13 @@ def dashboard(request: Request):
     emails = db.recent_emails(12)
     week_ago = datetime.now().timestamp() - 7 * 86400
     failed = [e for e in db.recent_emails(300) if e["status"] in ("error", "bounced") and e["ts"] >= week_ago]
-    conns = [(name, bool(ok)) for name, ok in [
-        ("SMTP", smtp_ok),
-        (cfg["media_server"]["type"].capitalize() if cfg["media_server"]["type"] != "plex" else "Plex",
-         cfg["plex"].get("token") if cfg["media_server"]["type"] == "plex" else cfg["media_server"].get("api_key")),
-        ("Tautulli", cfg["tautulli"].get("api_key")), ("Seerr", cfg["overseerr"].get("api_key")),
+    st = cfg["media_server"]["type"]
+    conns = [("SMTP", smtp_ok)]
+    if st != "none":
+        conns.append((wizard.SERVER_LABELS.get(st, "Plex"), wizard.has_server(cfg)))
+    conns += [("Tautulli", bool(cfg["tautulli"].get("api_key")))] if st == "plex" else []
+    conns += [(name, bool(ok)) for name, ok in [
+        ("Ombi", cfg["ombi"].get("api_key")) if cfg["ombi"].get("url") else ("Seerr", cfg["overseerr"].get("api_key")),
         ("Sonarr", cfg["arr"].get("sonarr_api_key")), ("Radarr", cfg["arr"].get("radarr_api_key")),
     ]]
     return templates.TemplateResponse(request, "dashboard.html", ctx(
@@ -124,63 +126,38 @@ def dashboard(request: Request):
     ))
 
 
-WIZARD_FIELDS = {
-    "smtp": {"host": str, "port": int, "username": str, "password": str, "from_name": str,
-             "from_email": str, "use_tls": bool, "use_ssl": bool},
-    "plex": {"url": str, "token": str},
-    "tautulli": {"url": str, "api_key": str},
-    "overseerr": {"url": str, "api_key": str, "public_url": str},
-    "push": {"enabled": bool, "admin_urls": str},
-    "app": {"server_name": str},
-}
-
-
 @app.get("/welcome", response_class=HTMLResponse)
 def welcome_page(request: Request):
-    return templates.TemplateResponse(request, "welcome.html", ctx(request, "welcome"))
+    return templates.TemplateResponse(request, "welcome.html", ctx(
+        request, "welcome", wizard=wizard.state(config.load())))
 
 
-@app.post("/api/wizard/{section}")
-async def wizard_save(section: str, request: Request):
+@app.post("/api/wizard/{action}")
+async def wizard_save(action: str, request: Request):
     """Save one wizard step. Blank secrets keep what's saved."""
-    fields = WIZARD_FIELDS.get(section)
-    if not fields:
-        return JSONResponse({"ok": False, "message": "Unknown step."}, status_code=404)
     try:
         body = await request.json()
     except json.JSONDecodeError:
+        body = None
+    if not isinstance(body, dict):
         return JSONResponse({"ok": False, "message": "Invalid request."}, status_code=400)
     cfg = config.load()
-    if section == "app":
-        name = str(body.get("server_name", "")).strip()
-        if name:
-            cfg["server_name"] = name
-        config.save(cfg)
-        return JSONResponse({"ok": True, "message": "Saved."})
-    target = cfg.setdefault(section, {})
-    secret = {k for s, k in config.SECRET_FIELDS if s == section}
-    for key, typ in fields.items():
-        if key not in body:
-            continue
-        v = body[key]
-        if typ is bool:
-            target[key] = bool(v)
-        elif typ is int:
-            try:
-                target[key] = int(v)
-            except (TypeError, ValueError):
-                pass
-        else:
-            v = str(v or "").strip()
-            if key in secret and not v:
-                continue
-            target[key] = v.rstrip("/") if key.endswith("url") and section != "push" else v
+    if action == "step":
+        error = wizard.save_step(cfg, str(body.get("step")), body.get("picks") or [])
+    elif action == "emails":
+        error = wizard.save_emails(cfg, body.get("emails") or {}, str(body.get("admin_email") or ""))
+    elif action == "app":
+        error, cfg["server_name"] = "", str(body.get("server_name") or "").strip() or cfg["server_name"]
+    else:
+        return JSONResponse({"ok": False, "message": "Unknown step."}, status_code=404)
+    if error:
+        return JSONResponse({"ok": False, "message": error}, status_code=400)
     config.save(cfg)
     try:
         scheduler.reschedule()
     except Exception:  # noqa: BLE001
         pass
-    return JSONResponse({"ok": True, "message": "Saved."})
+    return JSONResponse({"ok": True, "message": "Saved.", "wizard": wizard.state(config.load())})
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -767,7 +744,7 @@ async def save_settings(request: Request):
     if f("tautulli_api_key"):
         cfg["tautulli"]["api_key"] = f("tautulli_api_key")
     mtype = f("media_server_type") or "plex"
-    cfg["media_server"].update(type=mtype if mtype in ("plex", "jellyfin", "emby", "silo") else "plex",
+    cfg["media_server"].update(type=mtype if mtype in ("plex", "jellyfin", "emby", "silo", "none") else "plex",
                                url=f("media_server_url").rstrip("/"))
     if f("media_server_api_key"):
         cfg["media_server"]["api_key"] = f("media_server_api_key")

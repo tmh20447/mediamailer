@@ -174,10 +174,10 @@ rest_command:
       <div class="grid">
         <div><label for="media_server_type">Your media server</label>
           <select id="media_server_type" name="media_server_type" onchange="msTypeChanged(this.value)">
-            {% for v, l in [('plex','Plex (with Tautulli)'),('jellyfin','Jellyfin'),('emby','Emby'),('silo','Silo')] %}<option value="{{ v }}" {{ 'selected' if cfg.media_server.type == v }}>{{ l }}</option>{% endfor %}
+            {% for v, l in [('plex','Plex (with Tautulli)'),('jellyfin','Jellyfin'),('emby','Emby'),('silo','Silo'),('none','None')] %}<option value="{{ v }}" {{ 'selected' if cfg.media_server.type == v }}>{{ l }}</option>{% endfor %}
           </select></div>
       </div>
-      <div id="jf-fields" {{ 'hidden' if cfg.media_server.type == 'plex' }} style="margin-top:12px">
+      <div id="jf-fields" {{ 'hidden' if cfg.media_server.type in ('plex', 'none') }} style="margin-top:12px">
         <div class="grid">
           <div><label for="media_server_url" id="media_server_url_label">{{ 'Jellyfin-compatible URL' if cfg.media_server.type == 'silo' else 'Server URL' }}</label><input id="media_server_url" type="text" name="media_server_url" value="{{ cfg.media_server.url }}" placeholder="http://192.168.1.10:8096"></div>
           <div><label for="media_server_api_key">API key {{ '(saved)' if cfg.media_server.api_key }}</label><input id="media_server_api_key" type="password" name="media_server_api_key" placeholder="{{ 'leave blank to keep' if cfg.media_server.api_key else 'Dashboard → API Keys (Silo: an sa_ key)' }}"></div>
@@ -202,7 +202,7 @@ rest_command:
     </div>
     <script>
       function msTypeChanged(v) {
-        document.getElementById('jf-fields').hidden = v === 'plex';
+        document.getElementById('jf-fields').hidden = v === 'plex' || v === 'none';
         document.getElementById('media_server_url_label').textContent = v === 'silo' ? 'Jellyfin-compatible URL' : 'Server URL';
         whChanged(document.getElementById('watch_history_provider').value);
       }

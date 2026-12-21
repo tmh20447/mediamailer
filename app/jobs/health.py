@@ -34,7 +34,7 @@ def run(cfg: dict) -> dict:
         return {"skipped": True}
 
     checks = {}
-    if ac["check_plex"]:
+    if ac["check_plex"] and cfg["media_server"]["type"] == "plex":
         checks["Plex"] = plex_up(cfg["plex"]["url"], cfg["plex"]["token"])
     if ac["check_tautulli"]:
         t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])

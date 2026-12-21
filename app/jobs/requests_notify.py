@@ -8,7 +8,7 @@ Point Overseerr at:  Settings -> Notifications -> Webhook
 import re
 import time
 
-from .. import db, emailmeta, mailer, posters, userdir
+from .. import db, emailmeta, mailer, media, posters, userdir
 from ..integrations.extras import iso_epoch
 from ..integrations.overseerr import Overseerr
 
@@ -92,8 +92,8 @@ def _admin_copies(cfg: dict) -> list[str]:
 
 
 def _artwork(cfg: dict, payload: dict) -> tuple[dict, str, object]:
-    media = payload.get("media") or {}
-    mtype, tmdb = media.get("media_type") or "movie", media.get("tmdbId")
+    m = payload.get("media") or {}
+    mtype, tmdb = m.get("media_type") or "movie", m.get("tmdbId")
     info = posters.details(cfg, mtype, tmdb) if tmdb and mtype in ("movie", "tv") else {}
     return ({"poster": posters.cdn(cfg, payload.get("image") or info.get("poster", ""), "poster"),
              "backdrop": posters.cdn(cfg, info.get("backdrop", ""), "backdrop"),
@@ -185,7 +185,7 @@ def handle_webhook(cfg: dict, payload: dict) -> dict:
     return _deliver(
         cfg, ntype, [requested_by], media_title=media_title, seerr_message=payload.get("message"),
         user=username or "", media_url=media_url, requested_by=username or "", extra=extra,
-        action_label="Watch on Plex" if ntype == "MEDIA_AVAILABLE" and mtype in ("movie", "tv") else "View request",
+        action_label=media.watch_label(cfg) if ntype == "MEDIA_AVAILABLE" and mtype in ("movie", "tv") else "View request",
         footer_note=f"You're receiving this because you made a request on {cfg.get('server_name') or 'Plex'}.",
         bcc=cfg["admin"]["admin_emails"] if cfg["requests"].get("bcc_admin") else None, **art)
 

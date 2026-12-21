@@ -16,6 +16,12 @@ def is_jelly(cfg: dict) -> bool:
     return server_type(cfg) in JELLY_TYPES
 
 
+def watch_label(cfg: dict) -> str:
+    """Button text for something that's ready to watch."""
+    st = server_type(cfg)
+    return "View request" if st == "none" else f"Watch on {st.capitalize()}"
+
+
 def jellyfin(cfg: dict) -> Jellyfin:
     ms = cfg.get("media_server") or {}
     return Jellyfin(ms.get("url", ""), ms.get("api_key", ""), flavor=server_type(cfg))
@@ -33,6 +39,8 @@ def history_provider_name(cfg: dict) -> str:
     wh = cfg.get("watch_history") or {}
     p = (wh.get("provider") or "auto").lower()
     st = server_type(cfg)
+    if st == "none":
+        return "none"
     if p == "auto":
         if st == "plex":
             return "tautulli"
