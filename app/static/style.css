@@ -346,3 +346,4 @@ nav[data-tabs] select { display: none; }
 .unlocks li { position: relative; padding-left: 20px; line-height: 1.45; }
 .unlocks li::before { content: '✓'; position: absolute; left: 0; color: #6ee7b7; }
 .card > details.unlocks { margin: 16px 0 0; }
+.faq .by-user { padding: 0; } .faq .by-user summary { padding: 7px 0; font-size: 13.5px; } .faq .by-user[open] { padding-bottom: 8px; } .faq .by-user ul { margin-top: 0; }
