@@ -6,16 +6,41 @@ button and config defaults, so adding an app doesn't mean touching four files.
 from . import extras
 
 # field: (name, label, secret, placeholder)
+GAMES = ("romm", "romarr", "questarr")
+BOOKS = ("grimmory", "komga", "calibre", "calibre_web")   # each has recently_added()
+
 SPECS = [
     {"key": "romm", "label": "RomM", "hint": "new games in the digest",
      "fields": [("url", "URL", False, "http://192.168.1.10:8080"),
                 ("api_token", "Client API token", True, "Profile → Client API tokens (scope roms.read)")],
      "make": lambda c: extras.RomM(c.get("url", ""), c.get("api_token", ""))},
+    {"key": "romarr", "label": "ROMarr", "hint": "new games, also ROMarrNG",
+     "fields": [("url", "URL", False, "http://192.168.1.10:6868"),
+                ("api_key", "API key", True, "ROMarr → Settings")],
+     "make": lambda c: extras.ROMarr(c.get("url", ""), c.get("api_key", ""))},
+    {"key": "questarr", "label": "Questarr", "hint": "new games, also QuestarrNG",
+     "fields": [("url", "URL", False, "http://192.168.1.10:5000"),
+                ("api_key", "API key", True, "Questarr → Settings → API keys")],
+     "make": lambda c: extras.Questarr(c.get("url", ""), c.get("api_key", ""))},
+    {"key": "calibre", "label": "Calibre", "hint": "new books, from Calibre's content server",
+     "fields": [("url", "URL", False, "http://192.168.1.10:8081"),
+                ("username", "User name (if it asks for one)", False, ""),
+                ("password", "Password (if it asks for one)", True, "")],
+     "make": lambda c: extras.Calibre(c.get("url", ""), c.get("username", ""), c.get("password", ""))},
+    {"key": "calibre_web", "label": "Calibre-Web", "hint": "new books, also Calibre-Web Automated",
+     "fields": [("url", "URL", False, "http://192.168.1.10:8083"),
+                ("username", "User name", False, "a Calibre-Web user"),
+                ("password", "Password", True, "that user's password")],
+     "make": lambda c: extras.CalibreWeb(c.get("url", ""), c.get("username", ""), c.get("password", ""))},
     {"key": "authentik", "label": "Authentik", "hint": "users and email addresses",
      "fields": [("url", "URL", False, "https://auth.example.com"),
                 ("api_token", "API token", True, "Directory → Tokens and App passwords"),
                 ("group", "Only this group (optional)", False, "e.g. Plex Friends")],
      "make": lambda c: extras.Authentik(c.get("url", ""), c.get("api_token", ""), c.get("group", ""))},
+    {"key": "wizarr", "label": "Wizarr", "hint": "new users and their email addresses",
+     "fields": [("url", "URL", False, "http://192.168.1.10:5690"),
+                ("api_key", "API key", True, "Settings → API Keys")],
+     "make": lambda c: extras.Wizarr(c.get("url", ""), c.get("api_key", ""))},
     {"key": "ombi", "label": "Ombi", "hint": "request emails (webhook) and user emails",
      "fields": [("url", "URL", False, "http://192.168.1.10:3579"),
                 ("api_key", "API key", True, "Settings → Configuration → General"),
@@ -60,7 +85,9 @@ def secret_fields() -> list[tuple[str, str]]:
 
 
 def client(cfg: dict, key: str):
-    return BY_KEY[key]["make"](cfg.get(key) or {})
+    """Covers every connected one of this app."""
+    from ..instances import app_client
+    return app_client(cfg, key, BY_KEY[key]["make"])
 
 
 def save_form(cfg: dict, form_get) -> None:
@@ -85,9 +112,9 @@ def summary(key: str, c) -> str:
     if key == "authentik":
         n = len(c.users())
         return f"Connected to Authentik: {n} users{' in that group' if c.group else ''}."
-    if key == "ombi":
+    if key in ("ombi", "wizarr"):
         users = c.users()
-        return f"Connected to Ombi: {len(users)} users, {sum(1 for u in users if u['email'])} with an email address."
+        return f"Connected to {c.label}: {len(users)} users, {sum(1 for u in users if u['email'])} with an email address."
     if key == "uptime_kuma":
         ms = c.monitors()
         down = [m["name"] for m in ms if m["up"] is False]
@@ -95,7 +122,7 @@ def summary(key: str, c) -> str:
     if key == "maintainerr":
         n = len(c.leaving_soon(within_days=30))
         return f"Connected to Maintainerr: {n} titles leaving in the next 30 days."
-    if key in ("romm", "grimmory", "komga", "lidarr", "navidrome"):
+    if key in (*GAMES, *BOOKS, "lidarr", "navidrome"):
         n = len(c.recently_added(days=30, limit=100))
         return f"Connected to {c.label}: {n} added in the last 30 days."
     return f"Connected to {c.label}."

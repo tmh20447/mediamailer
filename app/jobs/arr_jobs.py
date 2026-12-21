@@ -2,38 +2,27 @@
 from datetime import datetime
 
 from .. import auth, db, emailmeta, mailer, userdir
-from ..integrations.arr import Arr
-
-
-def _clients(cfg: dict) -> tuple[Arr, Arr]:
-    a = cfg["arr"]
-    return (Arr(a["sonarr_url"], a["sonarr_api_key"]),
-            Arr(a["radarr_url"], a["radarr_api_key"]))
+from ..instances import arrs
 
 
 def calendar_run(cfg: dict, force: bool = False) -> dict:
     a = cfg["arr"]
     if not a["calendar_enabled"] and not force:
         return {"skipped": True}
-    sonarr, radarr = _clients(cfg)
-    episodes, movies = [], []
-
-    if sonarr.configured:
-        for e in sonarr.calendar(7):
-            series = (e.get("series") or {}).get("title") or e.get("title", "?")
-            air = (e.get("airDateUtc") or e.get("airDate") or "")[:10]
-            episodes.append({
-                "show": series,
-                "ep": f"S{e.get('seasonNumber', '?')}E{e.get('episodeNumber', '?')}",
-                "title": e.get("title", ""),
-                "date": air,
-            })
-    if radarr.configured:
-        for m in radarr.calendar(7):
-            date = (m.get("digitalRelease") or m.get("physicalRelease")
-                    or m.get("inCinemas") or "")[:10]
-            movies.append({"title": m.get("title", "?"), "year": m.get("year"),
-                           "date": date})
+    episodes, movies = {}, {}   # keyed, so a 4K Sonarr/Radarr doesn't list everything twice
+    for _name, kind, client, _id in arrs(cfg):
+        for e in client.calendar(7):
+            if kind == "sonarr":
+                series = (e.get("series") or {}).get("title") or e.get("title", "?")
+                ep = f"S{e.get('seasonNumber', '?')}E{e.get('episodeNumber', '?')}"
+                episodes.setdefault((series.lower(), ep), {
+                    "show": series, "ep": ep, "title": e.get("title", ""),
+                    "date": (e.get("airDateUtc") or e.get("airDate") or "")[:10]})
+            else:
+                date = (e.get("digitalRelease") or e.get("physicalRelease") or e.get("inCinemas") or "")[:10]
+                movies.setdefault((e.get("title", "?").lower(), e.get("year")), {
+                    "title": e.get("title", "?"), "year": e.get("year"), "date": date})
+    episodes, movies = list(episodes.values()), list(movies.values())
     if not episodes and not movies:
         return {"ok": False, "message": "Nothing on the calendar for the next 7 days (or Sonarr/Radarr not configured)."}
 
@@ -72,13 +61,11 @@ def failed_check(cfg: dict) -> dict:
         return {"skipped": True}
     if not cfg["admin"]["admin_emails"]:
         return {"skipped": "no admin emails"}
-    sonarr, radarr = _clients(cfg)
     problems = []
-    for name, client in (("Sonarr", sonarr), ("Radarr", radarr)):
-        if client.configured:
-            for p in client.queue_problems():
-                p["source"] = name
-                problems.append(p)
+    for name, _kind, client, _id in arrs(cfg):
+        for p in client.queue_problems():
+            p["source"] = name
+            problems.append(p)
     fresh = [p for p in problems
              if not db.was_notified("arr_fail", f"{p['source']}:{p['id']}")]
     if not fresh:

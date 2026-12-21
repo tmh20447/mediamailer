@@ -5,6 +5,10 @@ present, ``ping()`` checks the connection, and the data methods return plain
 dicts the jobs can use without knowing which app they came from.
 
 * RomM            new games                     (client API token, Bearer)
+* ROMarr          imported games              (API key, X-Api-Key)
+* Questarr        games you got               (integration API key, X-Api-Key)
+* Calibre         new books (content server)  (user name + password, if it asks)
+* Calibre-Web     new books (OPDS feed)       (user name + password)
 * Authentik       user names and email addresses (API token, Bearer)
 * Grimmory        new books                     (Grimmory user name + password)
 * Komga           new comics / manga series     (API key, X-API-Key)
@@ -17,10 +21,12 @@ dicts the jobs can use without knowing which app they came from.
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from xml.etree import ElementTree
 
 import httpx
 
@@ -126,6 +132,138 @@ class RomM(_Http):
             if len(out) >= limit:
                 break
         return out
+
+
+# ------------------------------------------------------- ROMarr and Questarr
+
+class _GameManager(_Http):
+    def __init__(self, url: str, api_key: str):
+        super().__init__(url)
+        self.api_key = api_key or ""
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base and self.api_key)
+
+    def _headers(self) -> dict:
+        return {"Accept": "application/json", "X-Api-Key": self.api_key}
+
+
+class ROMarr(_GameManager):
+    label = "ROMarr"
+
+    def _ping(self):
+        self._get("/api/v1/history", limit=1)
+
+    def recently_added(self, days: int = 7, limit: int = 20) -> list[dict]:
+        """Games imported in the window, one row per game and platform."""
+        cutoff, games = time.time() - days * 86400, {}
+        # History holds every kind of event, newest first, so look well past the limit.
+        for e in (self._get("/api/v1/history", limit=2000) or {}).get("items") or []:
+            added = iso_epoch(e.get("at"))
+            if e.get("kind") != "imported" or not e.get("game") or added < cutoff:
+                continue
+            games.setdefault((e["game"].lower(), e.get("platform")), {
+                "title": e["game"], "platform": e.get("platform") or "", "year": "", "summary": "",
+                "cover": "", "added": added})
+        return list(games.values())[:limit]
+
+
+class Questarr(_GameManager):
+    label = "Questarr"
+
+    def _ping(self):
+        self._get("/api/integration/ping")
+
+    def recently_added(self, days: int = 7, limit: int = 20) -> list[dict]:
+        """Games that are now in the library.
+
+        Questarr only says when a game was put on the list, which can be months
+        before it's downloaded. So remember which games were already there:
+        one that turns up later counts as added when it was first seen."""
+        from .. import db
+        rows = (self._get("/api/integration/library", status="owned,playing,shelved,completed") or {}).get("games") or []
+        key = "questarr:" + hashlib.sha256(self.base.encode()).hexdigest()[:16]
+        known = json.loads(db.poster_get(key) or "null")
+        now, seen, out = time.time(), {}, []
+        for g in rows:
+            gid = str(g.get("id"))
+            seen[gid] = (known or {}).get(gid) or (iso_epoch(g.get("addedAt")) if known is None else now)
+            cover = str(g.get("coverUrl") or "")
+            out.append({"title": g.get("title") or "Unknown game", "platform": ", ".join((g.get("platforms") or [])[:2]),
+                        "year": str(g.get("releaseDate") or "")[:4], "summary": "",
+                        "cover": cover if cover.startswith("https://") else "", "added": seen[gid]})
+        if seen != known:
+            db.poster_set(key, json.dumps(seen))
+        out = [g for g in out if g["added"] >= now - days * 86400]
+        return sorted(out, key=lambda g: g["added"], reverse=True)[:limit]
+
+
+# ------------------------------------------------------------------ Calibre
+
+class Calibre(_Http):
+    """Calibre's own content server. A login is only needed if the server asks for one."""
+    label = "Calibre"
+
+    def __init__(self, url: str, username: str, password: str):
+        super().__init__(url)
+        self.username, self.password = username or "", password or ""
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base)
+
+    def _fetch(self, path: str, **params):
+        kw = {"params": params, "timeout": self.timeout, "follow_redirects": True}
+        r = httpx.get(f"{self.base}{path}", **kw)
+        if r.status_code == 401 and self.username:
+            digest = r.headers.get("www-authenticate", "").lower().startswith("digest")
+            auth = (httpx.DigestAuth if digest else httpx.BasicAuth)(self.username, self.password)
+            r = httpx.get(f"{self.base}{path}", auth=auth, **kw)
+        r.raise_for_status()
+        return r
+
+    def _get(self, path: str, **params):
+        return self._fetch(path, **params).json()
+
+    def _ping(self):
+        self._get("/ajax/library-info")
+
+    def recently_added(self, days: int = 7, limit: int = 20) -> list[dict]:
+        ids = self._get("/ajax/search", num=max(1, min(int(limit), 100)), sort="timestamp",
+                        sort_order="desc").get("book_ids") or []
+        if not ids:
+            return []
+        books = self._get("/ajax/books", ids=",".join(map(str, ids)), category_urls="false")
+        cutoff, out = time.time() - days * 86400, []
+        for b in (books.get(str(i)) or {} for i in ids):
+            added = iso_epoch(b.get("timestamp"))
+            if added < cutoff:
+                continue
+            series = b.get("series") or ""
+            if series and b.get("series_index"):
+                series += f" #{b['series_index']:g}"
+            out.append({"title": b.get("title") or "Unknown title", "author": ", ".join(b.get("authors") or []),
+                        "extra": series, "cover_url": "", "source": "Calibre", "added": added})
+        return out
+
+
+class CalibreWeb(Calibre):
+    """Calibre-Web and its forks, through the OPDS catalog."""
+    label = "Calibre-Web"
+
+    def _ping(self):
+        self._fetch("/opds/new")
+
+    def recently_added(self, days: int = 7, limit: int = 20) -> list[dict]:
+        atom, cutoff, out = "{http://www.w3.org/2005/Atom}", time.time() - days * 86400, []
+        for e in ElementTree.fromstring(self._fetch("/opds/new").content).iter(atom + "entry"):
+            added = iso_epoch(e.findtext(atom + "updated"))
+            if added >= cutoff:
+                out.append({"title": e.findtext(atom + "title") or "Unknown title",
+                            "author": ", ".join(a.text for a in e.iterfind(f"{atom}author/{atom}name") if a.text),
+                            "extra": "", "cover_url": "", "source": "Calibre-Web", "added": added})
+        return out[:limit]
 
 
 # ---------------------------------------------------------------- Authentik
@@ -454,6 +592,32 @@ class Ombi(_Http):
                     if k:
                         m[k.lower()] = u["email"]
         return m
+
+
+# ------------------------------------------------------------------- Wizarr
+
+class Wizarr(_Http):
+    """People who joined through an invitation, with the address they signed up with."""
+    label = "Wizarr"
+
+    def __init__(self, url: str, api_key: str):
+        super().__init__(url)
+        self.api_key = api_key or ""
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base and self.api_key)
+
+    def _headers(self) -> dict:
+        return {"Accept": "application/json", "X-API-Key": self.api_key}
+
+    def _ping(self):
+        self._get("/api/status")
+
+    def users(self) -> list[dict]:
+        return [{"username": u["username"], "email": u.get("email") or "", "server": u.get("server") or "",
+                 "expires": iso_epoch(u.get("expires"))}
+                for u in (self._get("/api/users") or {}).get("users") or [] if u.get("username")]
 
 
 # -------------------------------------------------------------- Uptime Kuma

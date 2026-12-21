@@ -51,6 +51,19 @@ def _plays_by_rating_key(t: Tautulli) -> dict:
 
 
 
+def _people(cfg: dict) -> dict[str, list[str]]:
+    """user name -> all of that person's names, when they differ between servers."""
+    if len(msrc.server_views(cfg)) == 1:
+        return {}
+    return {n.lower(): [x.lower() for x in userdir.all_names(u)] for n, u in userdir.by_name(cfg).items()}
+
+
+def _watched(plays: dict, key: str, username: str, people: dict):
+    who = username.strip().lower()
+    times = [plays.get(key, {}).get(n) for n in people.get(who, [who])]
+    return min((t for t in times if t), default=None)
+
+
 _TITLE_CACHE: dict = {}
 
 
@@ -80,7 +93,8 @@ def sync(cfg: dict) -> dict:
     Safe to run often; it only inserts/updates rows, never emails.
     """
     fc = _cfg_block(cfg)
-    o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
+    from ..instances import request_client
+    o = request_client(cfg)
     t = msrc.history_source(cfg)
     if not (o.configured and t.configured):
         return {"error": f"{names(cfg)['requests_or']} and {msrc.history_label(cfg)} must both be configured"}
@@ -91,6 +105,7 @@ def sync(cfg: dict) -> dict:
         return {"error": f"Reading requests failed: {e}"}
 
     plays = _plays_by_rating_key(t)
+    people = _people(cfg)
     seen = 0
     for r in reqs:
         media = r.get("media") or {}
@@ -104,7 +119,7 @@ def sync(cfg: dict) -> dict:
             continue
         title = (media.get("title") or r.get("title")
                  or media.get("originalTitle") or _lookup_title(o, t, key, media))
-        watched_ts = plays.get(key, {}).get(username.strip().lower())
+        watched_ts = _watched(plays, key, username, people)
         db.reminder_upsert(
             key, username,
             email=by.get("email") or "",
@@ -130,7 +145,7 @@ def due(cfg: dict) -> list[dict]:
     max_per_run = int(fc.get("max_per_run", 10))
     now = time.time()
 
-    users = {u["username"]: u for u in userdir.get_users(cfg)}
+    users = userdir.by_name(cfg)
     picked, used_users = [], set()
 
     for row in db.reminders_pending(limit=2000):
@@ -197,6 +212,10 @@ def run(cfg: dict, force: bool = False) -> dict:
     if not fc.get("enabled") and not force:
         return {"skipped": True}
 
+    down = msrc.down_servers(cfg)
+    if down:    # their plays are missing, so watched titles would look unwatched
+        db.applog("warn", f"Forgotten reminders skipped: {', '.join(down)} not answering")
+        return {"skipped": "server down", "down": down}
     sync(cfg)
     refresh_watched(cfg)
 
@@ -237,11 +256,12 @@ def refresh_watched(cfg: dict) -> dict:
     if not t.configured:
         return {"error": f"{msrc.history_label(cfg)} not configured"}
     plays = _plays_by_rating_key(t)
+    people = _people(cfg)
     updated = 0
     for row in db.reminders_all(limit=5000):
         if row["watched_ts"]:
             continue
-        when = plays.get(row["rating_key"], {}).get((row["username"] or "").strip().lower())
+        when = _watched(plays, row["rating_key"], row["username"] or "", people)
         if when:
             db.reminder_mark_watched(row["rating_key"], row["username"], when)
             updated += 1

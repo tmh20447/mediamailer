@@ -4,7 +4,7 @@
 <div class="doc">
 <div class="page-head"><div><h1>Help</h1><p>Set up MediaMailer step by step, or find an answer.</p></div>
   <a class="btn secondary" href="/welcome">Open setup</a></div>
-<nav class="toc" aria-label="On this page"><a href="#walkthrough">Walkthrough</a>{% for g in faq %}<a href="#faq-{{ loop.index }}">{{ g.title }}</a>{% endfor %}</nav>
+<nav class="toc" aria-label="On this page"><a href="#walkthrough">Walkthrough</a><a href="#howtos">How-to guides</a>{% for g in faq %}<a href="#faq-{{ loop.index }}">{{ g.title }}</a>{% endfor %}</nav>
 <label for="help-q" style="position:absolute;left:-9999px">Search help</label>
 <input id="help-q" type="search" placeholder="Search help" style="margin-bottom:18px">
 <p id="help-none" class="muted" hidden>No matches. Try a different word, or check the Logs page.</p>
@@ -14,6 +14,9 @@
     {% for s in guide %}<li id="{{ s.id }}" class="{{ 'done' if s.done }}" data-item><b>{{ s.title }}{% if s.done %}<span style="position:absolute;left:-9999px"> (done)</span>{% endif %}</b><p style="margin:2px 0 0">{{ s.html | safe }}</p></li>
     {% endfor %}
   </ol></section>
+<section class="card faq" data-group><h2 id="howtos">How-to guides</h2>
+  {% for h in howtos %}<details id="{{ h.id }}" data-item><summary>{{ h.title }}</summary><div>{{ h.html | safe }}</div></details>
+  {% endfor %}</section>
 {% for g in faq %}
 <section class="card faq" data-group><h2 id="faq-{{ loop.index }}">{{ g.title }}</h2>
   {% for q, a in g['items'] %}<details data-item><summary>{{ q }}</summary><div>{{ a | safe }}</div></details>
@@ -23,6 +26,8 @@
 </div>
 <script>
 (function () {
+  const linked = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  if (linked && linked.tagName === 'DETAILS') { linked.open = true; linked.scrollIntoView(); }
   const q = document.getElementById('help-q'), items = [...document.querySelectorAll('[data-item]')];
   q.addEventListener('input', () => {
     const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);

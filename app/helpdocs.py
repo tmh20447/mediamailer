@@ -60,6 +60,97 @@ def guide(cfg: dict) -> list[dict]:
     return [{"id": i, "title": t, "html": h, "done": bool(d)} for i, t, h, d in steps]
 
 
+def _check(ok: bool, yes: str, no: str) -> str:
+    return f"<li>{'✓' if ok else '✗'} {yes if ok else no}</li>"
+
+
+def howtos(cfg: dict, sso: dict) -> list[dict]:
+    """Longer guides. sso is auth.sso_status() for the request showing the page."""
+    ip = escape(sso["ip"] or "unknown")
+    status = "<ul class='plain'>" + "".join([
+        _check(sso["secret"], "A proxy secret is set.", "No proxy secret is set yet (step 3)."),
+        _check(sso["header"], "Your proxy sends the right secret.", "The secret didn't arrive with this page (step 4)."),
+        _check(sso["trusted"], f"This page came from <code>{ip}</code>, which is trusted.",
+               f"This page came from <code>{ip}</code>, which isn't a trusted proxy (step 3)."),
+        _check(bool(sso["user"]), f"Authentik says you are <strong>{escape(sso['user'])}</strong>.",
+               "No Authentik user name arrived (steps 2 and 4)."),
+    ]) + "</ul>"
+    nginx = escape("""location / {
+    proxy_pass http://<mediamailer-ip>:8484;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    auth_request /outpost.goauthentik.io/auth/nginx;
+    error_page 401 = @goauthentik_proxy_signin;
+    auth_request_set $auth_cookie $upstream_http_set_cookie;
+    add_header Set-Cookie $auth_cookie;
+
+    auth_request_set $ak_user $upstream_http_x_authentik_username;
+    proxy_set_header X-authentik-username $ak_user;
+    proxy_set_header X-MediaMailer-Proxy "<your proxy secret>";
+}
+
+location /outpost.goauthentik.io {
+    proxy_pass http://<authentik-ip>:9000/outpost.goauthentik.io;
+    proxy_set_header Host $host;
+    proxy_set_header X-Original-URL $scheme://$http_host$request_uri;
+    add_header Set-Cookie $auth_cookie;
+    auth_request_set $auth_cookie $upstream_http_set_cookie;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+}
+
+location @goauthentik_proxy_signin {
+    internal;
+    add_header Set-Cookie $auth_cookie;
+    return 302 /outpost.goauthentik.io/start?rd=$scheme://$http_host$request_uri;
+}""")
+    return [{"id": i, "title": t, "html": h} for i, t, h in [
+        ("2fa", "Turn on two-factor sign-in (2FA)",
+         "<ol><li>Sign in as the owner, the account made when you first opened MediaMailer. Only that account can use 2FA.</li>"
+         "<li>Open your <a href='/security'>account page</a> and press <strong>Enable 2FA</strong>.</li>"
+         "<li>Scan the QR code with an authenticator app, such as Google Authenticator, 2FAS or Bitwarden.</li>"
+         "<li>Type the 6-digit code it shows and confirm.</li>"
+         "<li>Save the backup codes. They're shown once, and each one works a single time if you lose your phone.</li></ol>"
+         "<p>For other admins and viewers, use Authentik (below) and require 2FA there. Signing in through Authentik skips MediaMailer's own code.</p>"),
+        ("sso", "Sign in with Authentik (SSO)",
+         "<p>Authentik checks who you are, and your reverse proxy passes the answer to MediaMailer.</p>"
+         "<ol><li><strong>Authentik:</strong> create a Proxy provider in <em>Forward auth (single application)</em> mode. "
+         "Set the external host to MediaMailer's public address. Create an application that uses it.</li>"
+         "<li><strong>Limit who gets in:</strong> on that application, bind a policy that only lets your admin group through. Then add the application to your outpost. "
+         "<p class='overlap'>Don't skip this. Anyone Authentik lets through whose user name isn't a MediaMailer account is signed in as the <strong>owner</strong>.</p></li>"
+         "<li><strong>MediaMailer container:</strong> add <code>MM_PROXY_SECRET</code> with a long random value, and <code>MM_TRUSTED_PROXIES</code> with "
+         "the address your proxy connects from. The status below shows that address when you open this page through the proxy. Restart the container.</li>"
+         "<li><strong>Nginx Proxy Manager:</strong> open the proxy host and paste this under <em>Advanced</em>, with your own values:"
+         f"<pre><code>{nginx}</code></pre></li>"
+         "<li>Open MediaMailer through its public address and check the status here.</li></ol>"
+         f"<p><strong>Status of this visit</strong>{' (signed in through Authentik)' if sso['active'] else ''}</p>{status}"
+         "<p>To give people their own role, add an account on your <a href='/security'>account page</a> with the same user name as in Authentik.</p>"
+         "<p>Emails can also use Authentik for addresses only. That's a separate connection: Settings → Connections → Authentik.</p>"),
+        ("wizarr", "Connect Wizarr",
+         "<p>Two parts. Use both for the quickest welcome emails.</p>"
+         "<ol><li><strong>Connect it:</strong> in Wizarr, create a key under Settings → API Keys. Put it and Wizarr's address in Settings → Connections → Wizarr here. "
+         "MediaMailer then uses the email address each person joined with.</li>"
+         "<li><strong>Tell MediaMailer when someone joins:</strong> in Wizarr, add a notification agent of type <em>Apprise</em> with the URL "
+         "<code>json://&lt;mediamailer-address&gt;:8484/webhook/wizarr</code>. If you set a Wizarr secret in Settings, add <code>?-secret=&lt;your secret&gt;</code> to the end.</li>"
+         "<li>Switch on the <a href='/emails'>welcome email</a>.</li></ol>"
+         "<p>Without the API connection, the address has to come from your media server or request app, so the welcome can take up to half an hour.</p>"),
+        ("seerrng", "SeerrNG or separate apps?",
+         "<p>MediaMailer is designed for one or the other:</p>"
+         "<ul><li><strong>SeerrNG</strong> handles requests for movies, shows, music, books and games in one place. Connect it and your media server, and you're done.</li>"
+         "<li><strong>Separate apps</strong>: connect Sonarr, Radarr, Lidarr, BookshelfNG, ROMarr or Questarr yourself.</li></ul>"
+         "<p>You can set up both, and setup shows a note when you do. The downside is that people may hear about the same title twice. "
+         "The upside is that release calendars and download alerts only come from Sonarr and Radarr.</p>"),
+        ("several", "Use more than one of a service",
+         "<p>Every service can be added more than once: a second Plex server, a 4K Sonarr, or SeerrNG and Ombi together.</p>"
+         "<ol><li>Set up the main one in <a href='/settings'>Settings → Connections</a>.</li>"
+         "<li>Under <a href='/settings#more-connections'>More of the same service</a>, press <strong>Add another</strong>.</li>"
+         "<li>For another request app, copy the webhook URL shown next to it. Each one has its own.</li></ol>"
+         "<p>Digests, stats and the Server page combine them. Someone with the same user name or email address on two servers counts as one person. "
+         "People already on a server you add aren't sent a welcome email. If one server is down, inactivity and reminder emails wait until it's back.</p>"),
+    ]]
+
+
 def faq(cfg: dict) -> list[dict]:
     """[{title, items: [(question, html)]}]"""
     n = names(cfg)
@@ -122,7 +213,7 @@ def faq(cfg: dict) -> list[dict]:
          "Keep port 8484 on your own network. To share past newsletters, set an archive domain in Settings → General: that address only serves the "
          "archive and the preference pages, never this site."),
         ("Can other people help run it?",
-         "Yes. On your <a href='/security'>account page</a> you can add admins, or viewers who can look but not change anything. Two-factor sign-in is there too."),
+         "Yes. On your <a href='/security'>account page</a> you can add admins, or viewers who can look but not change anything. Two-factor sign-in is there too: see <a href='#2fa'>how to turn it on</a>."),
         ("How do I use a theme for one email only?",
          "Open that email on the <a href='/emails'>Emails</a> page and use <strong>Look</strong>. Anything you leave alone follows the theme in Settings."),
         ("What can I put in the wording?",

@@ -6,17 +6,25 @@ SEERR = {"seerrng": "SeerrNG", "seerr": "Seerr", "overseerr": "Overseerr", "jell
 
 def names(cfg: dict) -> dict:
     """server / requests / history are "" when that service isn't connected; the
-    *_or versions always read as a phrase."""
-    seerr = SEERR.get((cfg.get("overseerr") or {}).get("flavor") or "", "Seerr")
-    server = media.server_type(cfg).capitalize() if media.has_server(cfg) else ""
-    requests = (seerr if (cfg.get("overseerr") or {}).get("url")
-                else "Ombi" if (cfg.get("ombi") or {}).get("url") else "")
-    provider = media.history_provider_name(cfg)
-    history = "" if provider == "none" or not media.history_source(cfg).configured else media.history_label(cfg)
-    return {"type": media.server_type(cfg), "server": server, "requests": requests, "history": history, "seerr": seerr,
+    *_or versions always read as a phrase. With several connected they're joined."""
+    from .instances import views
+    types, reqs = [], []
+    for _i, _n, c in media.server_views(cfg):
+        if media.has_main_server(c):
+            types.append(media.server_type(c))
+    for _i, _n, c in views(cfg, "requests"):
+        if (c.get("overseerr") or {}).get("url"):
+            reqs.append(SEERR.get(c["overseerr"].get("flavor") or "", "Seerr"))
+        elif (c.get("ombi") or {}).get("url"):
+            reqs.append("Ombi")
+    servers, reqs = list(dict.fromkeys(t.capitalize() for t in types)), list(dict.fromkeys(reqs))
+    history = media.history_label(cfg) if media.history_source(cfg).configured else ""
+    server, requests = " or ".join(servers), " or ".join(reqs)
+    return {"type": media.server_type(cfg), "types": types, "server": server, "requests": requests, "history": history,
+            "seerr": SEERR.get((cfg.get("overseerr") or {}).get("flavor") or "", "Seerr"),
             "server_or": server or "your media server", "requests_or": requests or "your request app",
             "history_or": history or "a watch history source",
-            "sources": [x for x in (server, history, requests) if x]}
+            "sources": [*servers, *(history.split(" and ") if history else []), *reqs]}
 
 
 def install(templates) -> None:

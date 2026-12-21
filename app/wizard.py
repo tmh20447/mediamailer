@@ -5,7 +5,7 @@ To support another service, add an option here; the page is drawn from this file
 """
 from . import config, emailmeta, themes
 from .integrations import registry
-from .media import has_server, server_type
+from .media import has_main_server, server_type
 
 
 def _f(path, label, placeholder="", kind="text", param=None):
@@ -115,10 +115,10 @@ STEPS = [
     ]},
     {"id": "apps", "title": "Other apps", "multi": True,
      "lead": "Pick any you run. They're all optional.", "options": [
-         _app("sonarr", "Releases", "Sonarr", "upcoming episodes", [
+         _app("sonarr", "Movies and shows", "Sonarr", "upcoming episodes, also its forks", [
              _f("arr.sonarr_url", "URL", "http://192.168.1.10:8989", param="url"),
              _f("arr.sonarr_api_key", "API key", param="api_key")]),
-         _app("radarr", "Releases", "Radarr", "upcoming movies", [
+         _app("radarr", "Movies and shows", "Radarr", "upcoming movies, also its forks", [
              _f("arr.radarr_url", "URL", "http://192.168.1.10:7878", param="url"),
              _f("arr.radarr_api_key", "API key", param="api_key")]),
          _app("audiobookshelf", "Books", "Audiobookshelf", "audiobooks and podcasts", [
@@ -126,15 +126,17 @@ STEPS = [
              _f("audiobookshelf.api_token", "API token")]),
          _app("kavita", "Books", "Kavita", "books, comics and manga", [
              _f("kavita.url", "URL", "http://192.168.1.10:5000"), _f("kavita.api_key", "API key")]),
-         _extra("grimmory", "Books"), _extra("komga", "Books"),
+         _extra("grimmory", "Books"), _extra("calibre", "Books"), _extra("calibre_web", "Books"),
+         _extra("komga", "Books"),
          _app("shelfarr", "Books", "Shelfarr", "book requests", [
              _f("shelfarr.url", "URL", "http://192.168.1.10:3000"), _f("shelfarr.api_token", "API token")]),
-         _app("bookshelf", "Books", "Bookshelf / Readarr", "book manager", [
+         _app("bookshelf", "Books", "BookshelfNG", "also Bookshelf, Readarr and Chaptarr", [
              _f("bookshelf.url", "URL", "http://192.168.1.10:8787"), _f("bookshelf.api_key", "API key")]),
          _app("bindery", "Books", "Bindery", "book manager", [
              _f("bindery.url", "URL", "http://192.168.1.10:8585"), _f("bindery.api_key", "API key")]),
-         _extra("lidarr", "Music"), _extra("navidrome", "Music"), _extra("romm", "Games"),
-         _extra("authentik", "Users and monitoring"),
+         _extra("lidarr", "Music"), _extra("navidrome", "Music"),
+         _extra("romm", "Games"), _extra("romarr", "Games"), _extra("questarr", "Games"),
+         _extra("wizarr", "Users and monitoring"), _extra("authentik", "Users and monitoring"),
          _app("organizr", "Users and monitoring", "Organizr", "user email addresses", [
              _f("organizr.url", "URL", "http://192.168.1.10:8000"), _f("organizr.api_key", "API key")]),
          _extra("maintainerr", "Users and monitoring"), _extra("uptime_kuma", "Users and monitoring"),
@@ -188,7 +190,7 @@ def _get(cfg, path):
 
 
 def options(step: dict, cfg: dict) -> list[dict]:
-    if step.get("by_server") and not has_server(cfg):
+    if step.get("by_server") and not has_main_server(cfg):
         return []   # nothing chosen yet: don't assume Plex
     return step.get("options") or (step.get("by_server") or {}).get(server_type(cfg), [])
 
@@ -196,7 +198,7 @@ def options(step: dict, cfg: dict) -> list[dict]:
 def _picked(cfg: dict) -> dict:
     """What an earlier run (or Settings) already chose. Empty = nothing is assumed."""
     st, smtp = server_type(cfg), cfg["smtp"]
-    out = {"server": st if st == "none" or has_server(cfg) else "",
+    out = {"server": st if st == "none" or has_main_server(cfg) else "",
            "requests": (cfg["overseerr"].get("flavor") or "seerr") if cfg["overseerr"].get("url")
            else "ombi" if (cfg.get("ombi") or {}).get("url") else "",
            "look": cfg["app"].get("theme") or themes.DEFAULT,
@@ -211,18 +213,36 @@ def _picked(cfg: dict) -> dict:
     return out
 
 
+# SeerrNG already runs these, so an install normally has SeerrNG or these, not both.
+UNDER_SEERRNG = ("sonarr", "radarr", "lidarr", "bookshelf", "bindery", "shelfarr", "romarr", "questarr")
+OVERLAP = ("MediaMailer is designed to use either SeerrNG or the separate apps ({apps}), not both. "
+           "You can still set up both, but people may hear about the same title twice.")
+
+
+def overlap(cfg: dict) -> str:
+    """The note for an install that has both, or ""."""
+    from .instances import extras
+    seerrng = (_picked(cfg)["requests"] == "seerrng" and cfg["overseerr"].get("url")) or extras(cfg, "requests", ["seerrng"])
+    have = [o["label"] for o in _BY_ID["apps"]["options"] if o["id"] in UNDER_SEERRNG
+            and (_get(cfg, o["fields"][0]["path"]) or extras(cfg, "app", [o["id"]]))]
+    return OVERLAP.format(apps=", ".join(have)) if seerrng and have else ""
+
+
 def _emails(cfg: dict) -> list[dict]:
-    reqs, seerr = cfg["requests"], bool(cfg["overseerr"].get("url"))
-    watch = has_server(cfg) and (server_type(cfg) != "plex" or cfg["tautulli"].get("api_key"))
-    history = watch and (cfg.get("watch_history") or {}).get("provider") != "none"
-    books = any((cfg.get(k) or {}).get("url") for k in
-                ("audiobookshelf", "kavita", "grimmory", "komga", "bookshelf", "bindery", "romm", "lidarr", "navidrome"))
+    from . import media
+    from .instances import arrs, extras, request_client
+    reqs, seerr = cfg["requests"], bool(cfg["overseerr"].get("url")) or request_client(cfg).configured
+    watch, history = media.source(cfg).configured, media.history_source(cfg).configured
+    ombi = bool((cfg.get("ombi") or {}).get("url") or extras(cfg, "requests", ["ombi"]))
+    books = any((cfg.get(k) or {}).get("url") or extras(cfg, "app", [k]) for k in
+                ("audiobookshelf", "kavita", "grimmory", "komga", "calibre", "calibre_web", "bookshelf", "bindery",
+                 "romm", "romarr", "questarr", "lidarr", "navidrome"))
     need = {
         "digest": (watch or books, "a media server, book, music or game app"),
-        "requests": (seerr or bool((cfg.get("ombi") or {}).get("url")), "a request app"),
-        "issues": (seerr, "a Seerr app"), "games": (seerr and bool(cfg["overseerr"].get("api_key")), "SeerrNG"),
+        "requests": (seerr or ombi, "a request app"),
+        "issues": (seerr, "a Seerr app"), "games": (request_client(cfg).configured, "SeerrNG"),
         "episodes": (watch, "a media server"),
-        "calendar": (bool(cfg["arr"].get("sonarr_url") or cfg["arr"].get("radarr_url")), "Sonarr or Radarr"),
+        "calendar": (bool(arrs(cfg)), "Sonarr or Radarr"),
         "welcome": (watch, "a media server"), "inactivity": (history, "watch history"),
         "wrapped": (history, "watch history"), "alerts": (True, ""),
     }
@@ -253,7 +273,8 @@ def state(cfg: dict) -> dict:
                         saved.append(f["path"])
                 else:
                     values[f["path"]] = "" if v in (None, "http://") else v
-    return {"css": themes.css(cfg["app"].get("theme")), "steps": steps, "values": values, "saved": saved, "picked": _picked(cfg), "emails": _emails(cfg),
+    from .instances import ui
+    return {"instances": ui(cfg), "overlap": {"apps": UNDER_SEERRNG, "text": OVERLAP}, "css": themes.css(cfg["app"].get("theme")), "steps": steps, "values": values, "saved": saved, "picked": _picked(cfg), "emails": _emails(cfg),
             "server_name": cfg.get("server_name", ""), "admin_email": (cfg["admin"]["admin_emails"] or [""])[0]}
 
 

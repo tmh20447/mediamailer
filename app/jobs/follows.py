@@ -62,13 +62,15 @@ def run(cfg: dict) -> dict:
     for f in follows:
         by_show.setdefault(f["show_title"].strip().lower(), []).append(dict(f))
 
-    emails_by_user = {u["username"]: u for u in userdir.get_users(cfg)}
+    emails_by_user = userdir.by_name(cfg)
     server_name = cfg.get("server_name", "Media Server")
     sent = 0
 
     for it in recent:
         if it.get("media_type") not in ("episode", "season"):
             continue
+        if float(it.get("added_at") or 0) < float(it.get("_since") or 0):
+            continue    # was already on this server when it was connected: not new
         show = (it.get("grandparent_title") or it.get("parent_title") or "").strip()
         watchers = by_show.get(show.lower())
         if not watchers:
@@ -133,7 +135,7 @@ def run_authors(cfg: dict) -> dict:
         return {"skipped": "no author follows"}
 
     lookback = time.time() - 30 * 86400
-    emails_by_user = {u["username"]: u for u in userdir.get_users(cfg)}
+    emails_by_user = userdir.by_name(cfg)
     server_name = cfg.get("server_name", "Media Server")
     sent = 0
 

@@ -40,6 +40,7 @@
 <section class="card step" id="step" aria-live="polite"></section>
 </div>
 
+<script src="/static/instances.js?v={{ version }}"></script>
 <script>
 (function () {
   let S = {{ wizard | tojson }};
@@ -115,6 +116,24 @@
     st.options.filter(o => sel.includes(o.id)).forEach(o => out.push(details(o, st.multi)));
     return out;
   }
+  // SeerrNG or the separate apps: having both is allowed, with a note.
+  function overlapNote(st) {
+    const req = S.steps.find(s => s.id === 'requests'), apps = S.steps.find(s => s.id === 'apps');
+    const extra = kind => S.instances.items.filter(i => i.kind === kind).map(i => i.option);
+    if (!['requests', 'apps'].includes(st.id) || ![...picks(req), ...extra('requests')].includes('seerrng')) return null;
+    const have = new Set([...picks(apps), ...extra('app')]);
+    const names = apps.options.filter(o => S.overlap.apps.includes(o.id) && have.has(o.id)).map(o => o.label);
+    return names.length ? el('p', { class: 'overlap', role: 'note' }, S.overlap.text.replace('{apps}', names.join(', '))) : null;
+  }
+  function more(st) {
+    const kind = { server: 'server', requests: 'requests', apps: 'app' }[st.id];
+    if (!kind) return null;
+    const node = el('div', {});
+    mountInstances(node, { state: S.instances, kind, changed: w => { S = w; draw(); } });
+    return el('div', { class: 'cfg' }, el('h3', {}, 'More than one?'),
+      el('p', { class: 'help' }, kind === 'app' ? 'Save the first one above, then add a second here, such as a 4K Sonarr.'
+        : 'Set up the main one above, then add any others here.'), node);
+  }
   function drawEmails() {
     typed.emails ??= Object.fromEntries(S.emails.map(e => [e.id, e.on]));
     const rows = S.emails.map(e => el('label', { class: 'mail' + (e.ok ? '' : ' off') },
@@ -167,7 +186,7 @@
         if (d.wizard) { S = d.wizard; document.getElementById('theme').textContent = S.css; typed = {}; chosen = {}; }
         marks[st.id] = d.skip ? 'skipped' : 'done'; go(cur + 1);
       } }, 'Save and continue')];
-    box.replaceChildren(el('h2', {}, st.title), el('p', { class: 'lead' }, st.lead), ...body.filter(Boolean), res,
+    box.replaceChildren(el('h2', {}, st.title), el('p', { class: 'lead' }, st.lead), overlapNote(st) || '', ...body.filter(Boolean), res, more(st) || '',
       el('div', { class: 'foot' }, ...foot.filter(Boolean)));
   }
   const m = location.hash.match(/step-(\d+)/);

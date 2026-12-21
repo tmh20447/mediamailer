@@ -34,23 +34,26 @@ def run(cfg: dict) -> dict:
     if not ac["enabled"] or not ac["admin_emails"]:
         return {"skipped": True}
 
-    checks = {}
-    if ac["check_plex"] and cfg["media_server"]["type"] == "plex":
-        checks["Plex"] = plex_up(cfg["plex"]["url"], cfg["plex"]["token"])
-    if ac["check_tautulli"]:
-        t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
-        if t.configured:
-            checks["Tautulli"] = t.ping()
     from .. import media
-    if media.is_jelly(cfg):
-        jf = media.jellyfin(cfg)
-        if jf.configured:
-            checks[jf.label] = jf.ping()
-        hname = media.history_provider_name(cfg)
-        if hname in ("jellystat", "silo") and ac.get("check_tautulli", True):
-            hs = media.history_source(cfg)
-            if hs.configured:
-                checks[media.history_label(cfg) + (" history" if hname == "silo" else "")] = hs.ping()
+    from ..instances import views
+    checks = {}
+    for _id, name, c in media.server_views(cfg):
+        kind = c["media_server"]["type"]
+        if kind == "plex":
+            if ac["check_plex"] and (not name or c["plex"].get("token")):
+                checks[name or "Plex"] = plex_up(c["plex"]["url"], c["plex"]["token"])
+            t = Tautulli(c["tautulli"]["url"], c["tautulli"]["api_key"])
+            if ac["check_tautulli"] and t.configured:
+                checks[f"Tautulli ({name})" if name else "Tautulli"] = t.ping()
+        elif media.is_jelly(c):
+            jf = media.jellyfin(c)
+            if jf.configured:
+                checks[name or jf.label] = jf.ping()
+            hname = media.history_provider_name(c)
+            hs = media.history_source(c)
+            if hname in ("jellystat", "silo") and ac.get("check_tautulli", True) and hs.configured:
+                label = media.history_label(c) + (" history" if hname == "silo" else "")
+                checks[f"{label} ({name})" if name else label] = hs.ping()
     # Uptime Kuma: each monitor on the status page becomes a service here, so
     # outages get the same alerts and land in the weekly uptime table.
     from ..integrations import registry
@@ -63,9 +66,10 @@ def run(cfg: dict) -> dict:
         except Exception:  # noqa: BLE001
             checks["Uptime Kuma"] = False
     if ac["check_overseerr"]:
-        o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
-        if o.configured:
-            checks[names(cfg)["seerr"]] = o.ping()
+        for _id, name, c in views(cfg, "requests"):
+            o = Overseerr(c["overseerr"]["url"], c["overseerr"]["api_key"])
+            if o.configured:
+                checks[name or names(c)["seerr"]] = o.ping()
 
     results = {}
     for service, up in checks.items():
@@ -89,26 +93,28 @@ def run(cfg: dict) -> dict:
         results[service] = "up" if up else "down"
 
     # Plex remote-access watchdog (server up locally but WAN mapping broken)
-    if ac.get("check_remote_access") and checks.get("Plex"):
-        ra = remote_access_ok(cfg["plex"]["url"], cfg["plex"]["token"])
+    for iid, name, c in media.server_views(cfg):
+        if not ac.get("check_remote_access") or c["media_server"]["type"] != "plex" or not checks.get(name or "Plex"):
+            continue
+        ra = remote_access_ok(c["plex"]["url"], c["plex"]["token"])
+        key, label = f"RemoteAccess ({name})" if name else "RemoteAccess", f"{name or 'Plex'} remote access"
         if ra is not None:
-            prev = db.get_health("RemoteAccess")
+            prev = db.get_health(key)
             prev_up = bool(prev["is_up"]) if prev else True
             if ra != prev_up:
                 if not ra:
-                    _alert(cfg, "Plex remote access", up=False,
-                           extra="Plex is running locally but remote access is NOT mapped — users outside your network can't stream.")
+                    _alert(cfg, label, up=False,
+                           extra=f"{name or 'Plex'} is running locally but remote access is NOT mapped — users outside your network can't stream.")
                 elif ac["alert_on_recovery"]:
-                    _alert(cfg, "Plex remote access", up=True,
-                           extra="Plex remote access is mapped again.")
-            db.set_health("RemoteAccess", ra, alerted=ra != prev_up)
-            db.record_health("RemoteAccess", ra)
-            results["RemoteAccess"] = "up" if ra else "down"
+                    _alert(cfg, label, up=True, extra=f"{label} is mapped again.")
+            db.set_health(key, ra, alerted=ra != prev_up)
+            db.record_health(key, ra)
+            results[key] = "up" if ra else "down"
 
     # Stream-count alert (rate limited to once per hour via health_state row)
     threshold = ac.get("stream_count_alert", 0)
-    if threshold and checks.get("Tautulli"):
-        t = Tautulli(cfg["tautulli"]["url"], cfg["tautulli"]["api_key"])
+    t = media.source(cfg)
+    if threshold and t.configured:
         try:
             act = t.activity()
             count = int(act.get("stream_count", 0))

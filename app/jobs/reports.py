@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime
 
 from .. import db, emailmeta, mailer
-from ..integrations.overseerr import Overseerr
+from ..instances import request_client, views
 from ..integrations import shelfarr
 from ..integrations.shelfarr import Shelfarr
 from . import books, forgotten, stats
@@ -12,7 +12,7 @@ from .. import media as msrc
 
 
 def _requests_section(cfg: dict) -> dict | None:
-    o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
+    o = request_client(cfg)
     if not o.configured:
         return None
     try:
@@ -33,6 +33,11 @@ def _requests_section(cfg: dict) -> dict | None:
         "rows": rows or [{"cols": ["No pending requests 🎉", "", ""]}],
         "footer": f"Totals — approved: {counts.get('approved', '?')}, available: {counts.get('available', '?')}, all-time: {counts.get('total', '?')}",
     }
+
+
+def _book_requests_sections(cfg: dict) -> list[dict]:
+    found = [(n, _book_requests_section(c)) for _i, n, c in views(cfg, "app", ["shelfarr"])]
+    return [{**s, "title": f"{s['title']} · {n}" if n else s["title"]} for n, s in found if s]
 
 
 def _book_requests_section(cfg: dict) -> dict | None:
@@ -87,8 +92,7 @@ def _stats_sections(cfg: dict) -> list[dict]:
     sc = cfg.get("stats", {})
     if not sc.get("in_report", True):
         return []
-    tc = cfg.get("tautulli") or {}
-    if not (tc.get("url") and tc.get("api_key")):
+    if not msrc.history_source(cfg).configured:
         return []
 
     limit = int(sc.get("list_limit") or 25)
@@ -292,9 +296,7 @@ def run(cfg: dict, force: bool = False) -> dict:
         if s:
             sections.append(s)
     if rc.get("include_book_requests"):
-        s = _book_requests_section(cfg)
-        if s:
-            sections.append(s)
+        sections.extend(_book_requests_sections(cfg))
     if rc.get("include_uptime"):
         s = _uptime_section(cfg)
         if s:

@@ -8,6 +8,7 @@ import httpx
 
 from .. import auth, db, mailer, media, userdir
 from ..integrations.cloudinary import Cloudinary
+from ..integrations.multi import image_request
 from ..integrations.shelfarr import Shelfarr
 from . import books
 from .. import media as msrc
@@ -38,7 +39,8 @@ def poster_resolver(cfg: dict, t: Tautulli):
         if cached:
             return cached
         try:
-            r = httpx.get(t.image_url(thumb), headers=getattr(t, "_headers", dict)(), timeout=25)
+            url, headers = image_request(t, thumb)
+            r = httpx.get(url, headers=headers, timeout=25)
             r.raise_for_status()
             url = cl.upload(r.content, f"mediamailer/{key}")
             if url:
@@ -150,12 +152,12 @@ def _other_stats(cfg: dict, t: Tautulli, d: dict) -> list[dict]:
     """Requests this week (Overseerr) + items added this week (Tautulli)."""
     import datetime
 
-    from ..integrations.overseerr import Overseerr
+    from ..instances import request_client
     rows = []
     lookback_days = d.get("lookback_days", 7)
     cutoff_dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=lookback_days)
 
-    o = Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
+    o = request_client(cfg)
     if o.configured:
         try:
             data = o._get("/request", take=100, sort="added")
@@ -253,15 +255,16 @@ def _library_totals(t: Tautulli) -> list[dict]:
 
 def _book_groups(cfg: dict, d: dict, limit: int = 10) -> list[dict]:
     """Books fulfilled through Shelfarr inside the digest lookback window."""
-    sc = cfg.get("shelfarr") or {}
-    s = Shelfarr(sc.get("url", ""), sc.get("api_token", ""))
-    if not s.configured:
-        return []
+    from ..instances import views
     cutoff = time.time() - int(d.get("lookback_days", 7) or 7) * 86400
-    try:
-        rows = s.completed_since(cutoff, limit=200)
-    except Exception:
-        return []
+    rows = []
+    for _i, _n, c in views(cfg, "app", ["shelfarr"]):
+        s = Shelfarr(c["shelfarr"].get("url", ""), c["shelfarr"].get("api_token", ""))
+        if s.configured:
+            try:
+                rows += s.completed_since(cutoff, limit=200)
+            except Exception:
+                pass
     if not rows:
         return []
     entries = []
@@ -328,13 +331,19 @@ def _extra_groups(cfg: dict, d: dict, kind: str, limit: int = 10) -> list[dict]:
     include_posters = d.get("include_posters", True)
     want = max(limit * 3, 30) if limit else 30
     if kind == "games":
-        c = registry.client(cfg, "romm")
-        if not c.configured:
-            return []
-        try:
-            rows = c.recently_added(days=days, limit=want)
-        except Exception:  # noqa: BLE001
-            return []
+        rows, seen = [], set()
+        for key in registry.GAMES:
+            c = registry.client(cfg, key)
+            if not c.configured:
+                continue
+            try:
+                new = c.recently_added(days=days, limit=want)
+            except Exception:  # noqa: BLE001
+                continue
+            # The game managers fill the same library RomM shows: list a game once.
+            rows += [r for r in new if r["title"].lower() not in seen]
+            seen |= {r["title"].lower() for r in new}
+        rows.sort(key=lambda r: r["added"] or 0, reverse=True)
         entries = [{"title": r["title"], "year": r["year"] or None,
                     "subtitle": r["platform"] or "New game", "summary": r["summary"],
                     "poster": r["cover"] if include_posters else None} for r in rows]
@@ -500,6 +509,18 @@ def watch_profiles(cfg: dict, days: int = 120) -> dict:
     return prof
 
 
+def _profile(profiles: dict, usernames: list[str]) -> dict | None:
+    """One person's viewing, across the user names they have on different servers."""
+    found = [profiles[n.lower()] for n in usernames if n.lower() in profiles]
+    if len(found) < 2:
+        return found[0] if found else None
+    kinds: dict = {}
+    for p in found:
+        for k, v in p["kinds"].items():
+            kinds[k] = kinds.get(k, 0) + v
+    return {"kinds": kinds, "shows": set().union(*(p["shows"] for p in found))}
+
+
 def personalize_sections(sections: list[dict], profile: dict | None) -> list[dict]:
     """Per-user copy: kinds they watch most come first, plus a "For you"
     group of new episodes from shows they already watch."""
@@ -543,9 +564,10 @@ def run_one(cfg: dict, d: dict, force: bool = False,
         return {"ok": False, "message": "No recipients found — add user emails on the Users page or set a custom list."}
 
     profiles = watch_profiles(cfg) if d.get("personalize") and not test_to_admins else {}
+    names_of = {u["username"]: userdir.all_names(u) for u in userdir.get_users(cfg)} if profiles else {}
     sent = 0
     for email, uname in recips:
-        mine = personalize_sections(sections, profiles.get((uname or "").lower())) if profiles else sections
+        mine = personalize_sections(sections, _profile(profiles, names_of.get(uname) or [uname or ""])) if profiles else sections
         html = render_html(cfg, d, mine, prefs_url=auth.prefs_url(cfg, uname))
         if mailer.send(cfg, "digest", email, subject, html):
             sent += 1

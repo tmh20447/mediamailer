@@ -7,7 +7,7 @@
     <p class="muted">Live view of {{ (n.sources or ['your services']) | join(', ') }} and your server. Refreshes every 30 seconds.</p>
   </div>
   <div class="actions" style="margin:0">
-    {% if n.server == 'Plex' %}<button class="btn secondary small" onclick="action('/action/plex-scan', null, this)">Rescan Plex libraries</button>{% endif %}
+    {% if 'plex' in n.types %}<button class="btn secondary small" onclick="action('/action/plex-scan', null, this)">Rescan Plex libraries</button>{% endif %}
     <button class="btn secondary small" onclick="loadAll()">Refresh now</button>
   </div>
 </div>
@@ -114,7 +114,7 @@ const R = {
     document.getElementById('k-queue').textContent = d.arrs.reduce((a, x) => a + x.queue, 0);
     el.innerHTML = d.arrs.map(a => `
       <div class="section-title" style="margin-top:4px">${a.name} · ${a.queue} queued${a.missing != null ? ` · ${a.missing} missing` : ''}
-        <button class="btn secondary small" style="float:right" onclick="action('/action/arr-search/${a.name.toLowerCase()}', null, this)">Search missing</button></div>
+        <button class="btn secondary small" style="float:right" onclick="action('/action/arr-search/${a.id}', null, this)">Search missing</button></div>
       ${a.error ? `<p class="muted">${esc(a.error)}</p>` : ''}
       ${a.items.length ? a.items.map(i => `<div class="dl"><div class="small">${esc(i.title)}</div>
         <div class="bar"><span style="width:${i.pct}%"></span></div>

@@ -2,7 +2,7 @@
 import time
 from datetime import datetime
 
-from .. import db, emailmeta, mailer, userdir
+from .. import db, emailmeta, mailer, media, userdir
 
 
 def human_ago(epoch) -> str:
@@ -21,6 +21,11 @@ def run(cfg: dict) -> dict:
     if not ic["enabled"]:
         return {"skipped": True}
 
+    down = media.down_servers(cfg)
+    if down:    # someone who only watches there would look idle
+        db.applog("warn", f"Inactivity check skipped: {', '.join(down)} not answering")
+        return {"skipped": "server down", "down": down}
+
     warn_secs = ic["warn_after_days"] * 86400
     resend_secs = ic["resend_every_days"] * 86400
     remove_days = ic.get("remove_after_days", 0)
@@ -31,7 +36,7 @@ def run(cfg: dict) -> dict:
 
     for u in userdir.get_users(cfg):
         uname = u["username"]
-        if uname.lower() in exempt or u.get("inactivity_optout") or not u.get("is_active", True):
+        if exempt & {n.lower() for n in userdir.all_names(u)} or u.get("inactivity_optout") or not u.get("is_active", True):
             continue
         last_seen = u.get("last_seen")
         if last_seen in (None, "", 0):

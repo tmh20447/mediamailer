@@ -48,7 +48,8 @@ def _tautulli(cfg) -> Tautulli:
 
 
 def _overseerr(cfg) -> Overseerr:
-    return Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
+    from ..instances import request_client
+    return request_client(cfg)
 
 
 def media_key(media: dict) -> str:

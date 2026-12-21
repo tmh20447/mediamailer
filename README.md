@@ -44,7 +44,7 @@ Every email type can be switched on or off, previewed and scheduled from the UI.
 
 ## Integrations
 
-Plex · Jellyfin · Emby · Silo · Tautulli · Jellystat · Playback Reporting · RomM · Grimmory · Komga · Lidarr · Navidrome · Maintainerr · Ombi · Authentik · Uptime Kuma · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · Readarr-compatible book managers (e.g. Bookshelf) · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
+Plex · Jellyfin · Emby · Silo · Tautulli · Jellystat · Playback Reporting · RomM · ROMarr(NG) · Questarr(NG) · Grimmory · Calibre · Calibre-Web · Komga · Lidarr · Navidrome · Maintainerr · Ombi · Authentik · Uptime Kuma · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · BookshelfNG and other Readarr-compatible book managers · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
 
 Only SMTP and a media server are required. On Plex, Tautulli is strongly recommended because watch history comes from it. On Jellyfin, Emby or Silo, digests, new-episode alerts and the Server page work directly, and watch history (stats, Wrapped recaps, inactivity, personal digests, "forgotten" reminders) comes from a Tautulli-like source:
 
@@ -150,7 +150,7 @@ If the admin UI sits behind Authentik's forward auth, MediaMailer can accept Aut
 2. Have your reverse proxy add the header `X-MediaMailer-Proxy: <that value>` along with Authentik's `X-authentik-username`.
 3. Set `MM_TRUSTED_PROXIES` to the IP your proxy connects from.
 
-A header login is only accepted when the secret matches **and** the request comes from a trusted proxy IP. The Authentik username must match the MediaMailer admin username.
+A header login is only accepted when the secret matches **and** the request comes from a trusted proxy IP. A user name that matches a MediaMailer account gets that account's role. **Any other user Authentik lets through is signed in as the owner**, so limit the Authentik application to your admins. The Help page has a step-by-step guide and shows whether each part works.
 
 ### Request webhooks
 

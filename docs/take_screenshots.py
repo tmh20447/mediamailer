@@ -19,7 +19,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "screensh
 import uvicorn  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-from app import config, db, themes, userdir  # noqa: E402
+from app import config, db, instances, themes, userdir  # noqa: E402
 from app.main import app  # noqa: E402
 
 NOW, PORT = time.time(), 8486
@@ -81,6 +81,11 @@ PANELS = {
 }
 
 
+def m_get(page, path):
+    """Status of a real API call, past the demo data route."""
+    return page.context.request.get(f"http://127.0.0.1:{PORT}{path}").status
+
+
 def main():
     userdir.get_users = users
     seed()
@@ -134,6 +139,22 @@ def main():
             path = os.path.join(tempfile.gettempdir(), f"theme-{t}.png")
             g.screenshot(path=path)
             tiles.append(path)
+        # Pages must also hold up with a second server and request app, neither answering.
+        seed()
+        c = config.load()
+        for body in ({"kind": "server", "option": "jellyfin", "history": "playback_reporting",
+                      "values": {"media_server.url": "http://127.0.0.1:9", "media_server.api_key": "demo"}},
+                     {"kind": "requests", "option": "ombi", "values": {"ombi.url": "http://127.0.0.1:9", "ombi.api_key": "demo"}},
+                     {"kind": "app", "option": "sonarr", "values": {"arr.sonarr_url": "http://127.0.0.1:9", "arr.sonarr_api_key": "demo"}}):
+            assert instances.save(c, body) == ""
+        config.save(c)
+        for page in ("/", "/server", "/users", "/stats", "/settings", "/help", "/digests", "/follows", "/emails", "/welcome"):
+            assert g.goto(base + page).ok, page
+        for panel in ("activity", "requests", "upcoming", "downloads", "libraries"):
+            r = m_get(g, f"/api/server/{panel}")
+            assert r < 500, (panel, r)
+        c["instances"] = []
+        config.save(c)
         seed(server="jellyfin")
         for page in ("/", "/server", "/users", "/stats", "/settings", "/help", "/digests", "/follows"):
             assert g.goto(base + page).ok, page

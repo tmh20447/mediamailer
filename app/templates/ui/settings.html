@@ -225,6 +225,7 @@ rest_command:
     </script>
 
     <div class="section-title">Connections</div>
+    {% if overlap %}<p class="overlap" role="note">{{ overlap }}</p>{% endif %}
     <div class="card">
       <div class="conn-grid">
         <div class="conn-card plex-only" {{ "hidden" if cfg.media_server.type != "plex" }}>
@@ -266,7 +267,7 @@ rest_command:
           <button type="button" class="btn secondary small" onclick="testConn('kavita', {url:'kavita_url', api_key:'kavita_api_key'}, this)">Test</button>
         </div>
         <div class="conn-card">
-          <h3>Bookshelf <span class="hint">authors, books, new-release alerts (replaced Bindery)</span></h3>
+          <h3>BookshelfNG <span class="hint">authors, books, new-release alerts; also Bookshelf, Readarr and Chaptarr</span></h3>
           <div class="row"><label>URL</label><input type="text" id="bookshelf_url" name="bookshelf_url" value="{{ cfg.bookshelf.url }}" placeholder="http://192.168.1.10:8787"></div>
           <div class="row"><label>API key {{ '(saved)' if cfg.bookshelf.api_key }}</label><input type="password" id="bookshelf_api_key" name="bookshelf_api_key" placeholder="{{ 'leave blank to keep' if cfg.bookshelf.api_key else 'Settings → General → API Key' }}"></div>
           <button type="button" class="btn secondary small" onclick="testConn('bookshelf', {url:'bookshelf_url', api_key:'bookshelf_api_key'}, this)">Test</button>
@@ -307,6 +308,14 @@ rest_command:
         </div>
       </div>
     </div>
+
+    <div class="card" id="more-connections">
+      <h2>More of the same service</h2>
+      <p class="muted small">For a second Plex server, a 4K Sonarr or another request app. Set up the main one above first. These save on their own, without the button below.</p>
+      <div id="instances"></div>
+    </div>
+    <script src="/static/instances.js?v={{ version }}"></script>
+    <script>mountInstances(document.getElementById('instances'), { state: {{ instances | tojson }} });</script>
 
     <div class="section-title">Public status monitor & outage notices</div>
     <div class="card">

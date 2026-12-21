@@ -10,13 +10,14 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi import FastAPI, Request, UploadFile
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Response,
                                RedirectResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, changelog, config, db, emailmeta, helpdocs, mailer, scheduler, themes, userdir, wizard
+from . import __version__, auth, changelog, config, db, emailmeta, helpdocs, instances, mailer, scheduler, themes, userdir, wizard
 from .media import has_server as msrc_has_server
 from .names import install as install_names, names
 from .integrations import unraid
@@ -117,6 +118,7 @@ def dashboard(request: Request):
         ("Ombi", cfg["ombi"].get("api_key")) if cfg["ombi"].get("url") and not cfg["overseerr"].get("url") else (names(cfg)["seerr"], cfg["overseerr"].get("api_key")),
         ("Sonarr", cfg["arr"].get("sonarr_api_key")), ("Radarr", cfg["arr"].get("radarr_api_key")),
     ]]
+    conns += [(i["name"], True) for i in cfg["instances"]]
     return templates.TemplateResponse(request, "dashboard.html", ctx(
         request, "dashboard",
         smtp_ok=smtp_ok, jobs=jobs, sends=sends, checks=checks,
@@ -167,7 +169,7 @@ async def wizard_save(action: str, request: Request):
 def help_page(request: Request):
     cfg = config.load()
     return templates.TemplateResponse(request, "help.html", ctx(
-        request, "help", guide=helpdocs.guide(cfg), faq=helpdocs.faq(cfg)))
+        request, "help", guide=helpdocs.guide(cfg), howtos=helpdocs.howtos(cfg, auth.sso_status(request)), faq=helpdocs.faq(cfg)))
 
 
 @app.get("/changelog", response_class=HTMLResponse)
@@ -179,7 +181,7 @@ def changelog_page(request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
     return templates.TemplateResponse(request, "settings.html", ctx(
-        request, "settings", saved=saved, images=mailer.list_images(),
+        request, "settings", instances=instances.ui(config.load()), overlap=wizard.overlap(config.load()), saved=saved, images=mailer.list_images(),
         app_themes=themes.swatches(), email_themes=themes.swatches(emails=True),
         request_emails=[e for e in emailmeta.CATALOG if e["kind"] == "request"]))
 
@@ -1207,15 +1209,57 @@ async def api_test_push(request: Request):
     return JSONResponse({"ok": ok, "message": msg})
 
 
+@app.post("/api/instances/{action}")
+async def instances_edit(action: str, request: Request):
+    """Additional connections of a service: save, delete or test one."""
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "message": "Invalid request."}, status_code=400)
+    cfg = config.load()
+    if action == "test":
+        old = instances.find(cfg, str(body.get("id") or ""))
+        entry, scratch, error = instances.build(body, old)
+        if error:
+            return JSONResponse({"ok": False, "message": error})
+        messages = []
+        for service, extra in instances.tests(entry):
+            d = json.loads((await run_in_threadpool(_test_service, service, scratch, extra)).body)
+            messages.append(d["message"])
+            if not d["ok"]:
+                return JSONResponse({"ok": False, "message": " ".join(messages)})
+        return JSONResponse({"ok": True, "message": " ".join(messages) or "Nothing to test."})
+    if action == "save":
+        error = instances.save(cfg, body)
+        if error:
+            return JSONResponse({"ok": False, "message": error}, status_code=400)
+    elif action == "delete":
+        if not instances.remove(cfg, str(body.get("id") or "")):
+            return JSONResponse({"ok": False, "message": "That connection no longer exists."}, status_code=404)
+    else:
+        return JSONResponse({"ok": False, "message": "Unknown action."}, status_code=404)
+    config.save(cfg)
+    try:
+        scheduler.reschedule()
+    except Exception:  # noqa: BLE001
+        pass
+    return JSONResponse({"ok": True, "message": "Saved." if action == "save" else "Removed.",
+                         "wizard": wizard.state(config.load())})
+
+
 @app.post("/api/test/{service}")
 async def api_test(service: str, request: Request):
     """Tests the values currently in the form (falls back to saved config)."""
-    cfg = config.load()
     try:
         body = await request.json()
     except json.JSONDecodeError:
         body = {}
+    return await run_in_threadpool(_test_service, service, config.load(), body)
 
+
+def _test_service(service: str, cfg: dict, body: dict) -> JSONResponse:
     def val(key: str, saved: str) -> str:
         v = str(body.get(key, "")).strip()
         return v if v and not v.startswith("•") else saved
@@ -1572,6 +1616,15 @@ async def wizarr_webhook(request: Request):
             return JSONResponse({"ok": "test received"})
         db.applog("warn", f"Wizarr webhook without a user ({text[:80] or event or 'empty'})")
         return JSONResponse({"error": "no user in payload"})
+    if not email:   # Wizarr's message has no address, but its API does
+        from .integrations import registry
+        wz = registry.client(cfg, "wizarr")
+        if wz.configured:
+            try:
+                people = await run_in_threadpool(wz.users)
+                email = next((u["email"] for u in people if u["username"].lower() == str(username).lower()), "")
+            except Exception as e:  # noqa: BLE001
+                db.applog("warn", f"Wizarr didn't return its users: {e}")
     if not email:
         if not cfg["wizarr"].get("send_welcome", True):
             return JSONResponse({"ok": True, "welcomed": False})
@@ -1596,8 +1649,14 @@ async def wizarr_webhook(request: Request):
 
 
 @app.post("/webhook/overseerr")
-async def overseerr_webhook(request: Request):
+@app.post("/webhook/overseerr/{inst}")
+async def overseerr_webhook(request: Request, inst: str = ""):
     cfg = config.load()
+    if inst:    # one of several, with its own secret
+        found = instances.find(cfg, inst)
+        if not found or found["kind"] != "requests" or (found["option"] == "ombi") != False:
+            return JSONResponse({"error": "unknown connection"}, status_code=404)
+        cfg = instances.overlay(cfg, found)
     secret = cfg["overseerr"].get("webhook_secret")
     if secret:
         auth_header = request.headers.get("authorization", "").strip()
@@ -1621,9 +1680,15 @@ async def overseerr_webhook(request: Request):
 
 
 @app.post("/webhook/ombi")
-async def ombi_webhook(request: Request):
+@app.post("/webhook/ombi/{inst}")
+async def ombi_webhook(request: Request, inst: str = ""):
     """Ombi -> Settings -> Notifications -> Webhook: http://<mediamailer>:8484/webhook/ombi"""
     cfg = config.load()
+    if inst:    # one of several, with its own secret
+        found = instances.find(cfg, inst)
+        if not found or found["kind"] != "requests" or (found["option"] == "ombi") != True:
+            return JSONResponse({"error": "unknown connection"}, status_code=404)
+        cfg = instances.overlay(cfg, found)
     secret = (cfg.get("ombi") or {}).get("webhook_secret") or ""
     if secret:
         given = request.headers.get("access-token", "") or request.query_params.get("secret", "")

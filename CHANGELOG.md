@@ -18,12 +18,21 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - `{media_app}` and `{request_app}` placeholders in the welcome and inactivity emails.
 - "None" as a media server, for sending only request, book, music or game emails.
 
+- **More than one of each service**: a second Plex, Jellyfin, Emby or Silo server, a 4K Sonarr, several request apps, and so on. Add them during setup or in Settings.
+  - Digests, stats, reports, health alerts and the Server page combine them. The same person on two servers counts once.
+  - Each extra request app gets its own webhook URL.
+  - Adding a server doesn't send welcome emails to the people already on it. Inactivity, welcome and reminder checks wait while a server isn't answering.
+- **ROMarr**, **Questarr**, **Calibre** and **Calibre-Web** connections, for new games and books in digests. The NG forks work too, and the book manager is now labeled BookshelfNG.
+- **Wizarr** can be connected through its API, so welcome emails use the address people joined with and go out right away.
+- A note when SeerrNG and the separate apps it covers are both set up. MediaMailer is designed for one or the other, but both work.
+- How-to guides on the Help page: two-factor sign-in, Authentik single sign-on (with a live check of each part), Wizarr, and using more than one of a service.
+
 ### Changed
 - New first-run setup. Each step asks which service you use and only shows that service's fields; Plex and Tautulli are no longer assumed:
   - **Media server**: Plex, Jellyfin, Emby, Silo or none.
   - **Watch history**: the choices that work with your server (Tautulli, Playback Reporting, Jellystat, Silo) or none.
   - **Requests**: SeerrNG, Seerr, Overseerr, Jellyseerr, Ombi or none, with the webhook address to use.
-  - **Other apps**: 16 optional apps for releases, books, music, games, users and monitoring.
+  - **Other apps**: 21 optional apps for movies and shows, books, music, games, users and monitoring.
   - **Mail**: presets for Gmail, iCloud, Yahoo, Fastmail and Brevo, or any SMTP server.
   - **Look**: pick a theme.
   - **Emails**: choose what to send before you finish.
@@ -34,6 +43,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - The Overview page's connection list only shows services that fit your setup.
 
 ### Fixed
+- Stopping a stream from the Server page works on Jellyfin and Emby.
+- The README said an Authentik user name had to match the admin account. It doesn't: anyone Authentik lets through is signed in, so limit who can open the app there.
 - The Stats page no longer crashes when Tautulli or another history source can't be reached.
 - Button text in request emails is readable on light accent colors.
 - Admin alerts no longer report Plex as down when your media server isn't Plex.

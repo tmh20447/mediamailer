@@ -248,6 +248,20 @@ def _authentik_user(request) -> str | None:
         return user
     return a.get("username") or user
 
+def sso_status(request: Request) -> dict:
+    """What the Help page shows while someone is setting up single sign-on."""
+    host = request.client.host if request.client else ""
+    try:
+        trusted = any(ipaddress.ip_address(host) in n for n in _TRUSTED_NETS)
+    except ValueError:
+        trusted = False
+    sent = request.headers.get("x-mediamailer-proxy") or request.headers.get("x-plexmailer-proxy", "")
+    secret = _proxy_secret()
+    return {"secret": bool(secret), "ip": host, "trusted": trusted,
+            "header": bool(secret) and hmac.compare_digest(sent.encode(), secret.encode()),
+            "user": request.headers.get("x-authentik-username", "").strip(), "active": bool(_authentik_user(request))}
+
+
 def current_user(request: Request) -> str | None:
     _ak = _authentik_user(request)
     if _ak:

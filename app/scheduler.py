@@ -97,7 +97,8 @@ def reschedule():
                           id="forgotten", name="Forgotten-request reminders")
 
     rq = cfg["requests"]
-    if (rq["enabled"] and cfg["overseerr"].get("url") and cfg["overseerr"].get("api_key")
+    from .instances import request_client
+    if (rq["enabled"] and request_client(cfg).configured
             and any(c.startswith("SOFTWARE_") for c in rq["notify_on"])):
         scheduler.add_job(lambda: requests_notify.software_check(_cfg()), IntervalTrigger(minutes=5),
                           id="software_requests", name="Game request check")

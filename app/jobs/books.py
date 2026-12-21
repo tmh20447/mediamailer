@@ -52,15 +52,31 @@ def _manager(cs: dict):
     return None, None, ""
 
 
+SOURCES = ("audiobookshelf", "kavita", "bookshelf", "bindery", "grimmory", "komga", "calibre", "calibre_web")
+
+
+def _views(cfg):
+    from ..instances import views
+    return views(cfg, "app", SOURCES)
+
+
 def any_configured(cfg) -> bool:
     from ..integrations import registry
-    return bool(clients(cfg)) or any(registry.client(cfg, k).configured for k in ("grimmory", "komga"))
+    return any(clients(c) for _i, _n, c in _views(cfg)) or any(registry.client(cfg, k).configured for k in registry.BOOKS)
 
 
 # ------------------------------------------------------------------- digest
 
 def recently_added(cfg, days: int = 7, limit: int = 10) -> list[dict]:
-    """Books added across every configured source, newest first.
+    """Books added across every configured source, newest first."""
+    rows = [{**r, "source": name} if name else r
+            for _i, name, c in _views(cfg) for r in _recently_added(c, days, limit)]
+    rows.sort(key=lambda r: r.get("added") or 0, reverse=True)
+    return rows[:limit]
+
+
+def _recently_added(cfg, days: int, limit: int) -> list[dict]:
+    """One set of sources.
 
     Rows: {title, author, extra, cover_url, source, added}
     """
@@ -100,9 +116,9 @@ def recently_added(cfg, days: int = 7, limit: int = 10) -> list[dict]:
         except Exception:
             pass
 
-    # Grimmory and Komga already return rows in this shape.
+    # These already return rows in this shape.
     from ..integrations import registry
-    for key in ("grimmory", "komga"):
+    for key in registry.BOOKS:
         c = registry.client(cfg, key)
         if c.configured:
             try:
@@ -133,6 +149,18 @@ def recently_added(cfg, days: int = 7, limit: int = 10) -> list[dict]:
 
 def user_recap(cfg, username: str, email: str, since_epoch: float) -> dict:
     """Reading/listening totals for one user, merged across sources."""
+    out, *more = [_user_recap(c, username, email, since_epoch) for _i, _n, c in _views(cfg)]
+    for r in more:
+        for k in ("hours", "books", "pages", "chapters"):
+            out[k] = round(out[k] + r[k], 1)
+        for k in ("top_author", "top_series"):
+            out[k] = out[k] or r[k]
+        out["titles"] = [*out["titles"], *r["titles"]]
+        out["has_data"] = out["has_data"] or r["has_data"]
+    return out
+
+
+def _user_recap(cfg, username: str, email: str, since_epoch: float) -> dict:
     out = {"hours": 0.0, "books": 0, "pages": 0, "chapters": 0,
            "top_author": "", "top_series": "", "titles": [], "has_data": False}
     cs = clients(cfg)
@@ -176,6 +204,11 @@ def user_recap(cfg, username: str, email: str, since_epoch: float) -> dict:
 
 def totals(cfg) -> dict:
     """Library totals per source for the weekly admin report."""
+    sources = [{**s, "name": name or s["name"]} for _i, name, c in _views(cfg) for s in _totals(c)["sources"]]
+    return {"sources": sources, "has_data": bool(sources)}
+
+
+def _totals(cfg) -> dict:
     out = {"sources": [], "has_data": False}
     cs = clients(cfg)
 
@@ -217,6 +250,12 @@ def totals(cfg) -> dict:
 # ------------------------------------------------------------ follow alerts
 
 def new_books_for_author(cfg, author_name: str, since_epoch: float) -> list[dict]:
+    found = {b["title"].lower(): b for _i, _n, c in reversed(_views(cfg))
+             for b in _new_books_for_author(c, author_name, since_epoch)}
+    return list(found.values())
+
+
+def _new_books_for_author(cfg, author_name: str, since_epoch: float) -> list[dict]:
     """Books by author_name that landed after since_epoch (Bookshelf/Bindery)."""
     m, mod, _name = _manager(clients(cfg))
     if not m:
@@ -236,6 +275,10 @@ def new_books_for_author(cfg, author_name: str, since_epoch: float) -> list[dict
 
 
 def known_authors(cfg) -> list[str]:
+    return sorted({a for _i, _n, c in _views(cfg) for a in _known_authors(c)})
+
+
+def _known_authors(cfg) -> list[str]:
     m, _mod, _name = _manager(clients(cfg))
     if not m:
         return []

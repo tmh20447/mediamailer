@@ -41,6 +41,10 @@ SECRET_FIELDS = [
     ("media_server", "api_key"),
     ("watch_history", "api_key"),
     ("romm", "api_token"),
+    ("romarr", "api_key"),
+    ("questarr", "api_key"),
+    ("calibre", "password"),
+    ("calibre_web", "password"),
     ("authentik", "api_token"),
     ("ombi", "api_key"),
     ("ombi", "webhook_secret"),
@@ -51,6 +55,7 @@ SECRET_FIELDS = [
     ("webhooks_out", "secret"),
     ("mqtt", "password"),
     ("wizarr", "secret"),
+    ("wizarr", "api_key"),
 ]
 
 _lock = threading.Lock()
@@ -238,7 +243,11 @@ DEFAULTS = {
         "topic": "mediamailer",
         "discovery": True,
     },
+    # Additional connections of any service, see instances.py
+    "instances": [],
     "wizarr": {
+        "url": "",                # optional: Wizarr's own address, to read users and emails
+        "api_key": "",
         "secret": "",             # optional; without it only LAN requests are accepted
         "send_welcome": True,
     },
@@ -251,6 +260,10 @@ DEFAULTS = {
     # when the media server isn't Plex+Tautulli.
     # Apps around the server (see integrations/registry.py)
     "romm": {"url": "", "api_token": ""},
+    "romarr": {"url": "", "api_key": ""},
+    "questarr": {"url": "", "api_key": ""},
+    "calibre": {"url": "", "username": "", "password": ""},
+    "calibre_web": {"url": "", "username": "", "password": ""},
     "authentik": {"url": "", "api_token": "", "group": ""},
     "ombi": {"url": "", "api_key": "", "webhook_secret": ""},
     "grimmory": {"url": "", "username": "", "password": ""},
@@ -408,6 +421,13 @@ def get_app_setting(key: str) -> str:
         return ""
 
 
+def _instance_secrets(cfg: dict, fn) -> None:
+    for inst in cfg.get("instances") or []:
+        for path, value in inst["values"].items():
+            if tuple(path.split(".")) in SECRET_FIELDS:
+                inst["values"][path] = fn(value)
+
+
 def load() -> dict:
     with _lock:
         try:
@@ -421,6 +441,7 @@ def load() -> dict:
     # Decrypt secrets for in-app use
     for section, key in SECRET_FIELDS:
         cfg[section][key] = decrypt_value(cfg.get(section, {}).get(key, ""))
+    _instance_secrets(cfg, decrypt_value)
     for ov in (cfg.get("user_overrides") or {}).values():
         if ov.get("push_url"):
             ov["push_url"] = decrypt_value(ov["push_url"])
@@ -447,6 +468,7 @@ def save(cfg: dict) -> None:
     for section, key in SECRET_FIELDS:
         if section in out and key in out[section]:
             out[section][key] = encrypt_value(out[section][key])
+    _instance_secrets(out, encrypt_value)
     for ov in (out.get("user_overrides") or {}).values():
         if ov.get("push_url"):
             ov["push_url"] = encrypt_value(ov["push_url"])

@@ -51,7 +51,7 @@ def run(cfg: dict, force: bool = False) -> dict:
     server_name = cfg.get("server_name", "Media Server")
 
     try:
-        id_map = {u.get("username"): u.get("user_id") for u in t.users()}
+        id_map = {(u.get("username") or "").lower(): u.get("user_id") for u in t.users()}
     except Exception as e:  # noqa: BLE001
         return {"error": f"{msrc.history_label(cfg)} users failed: {e}"}
 
@@ -59,9 +59,10 @@ def run(cfg: dict, force: bool = False) -> dict:
     for u in userdir.get_users(cfg):
         if not u["email"] or u.get("digest_optout") or not u.get("is_active", True):
             continue
-        uid = id_map.get(u["username"])
-        if uid is None:
+        uids = [str(id_map[n.lower()]) for n in userdir.all_names(u) if id_map.get(n.lower()) is not None]
+        if not uids:
             continue
+        uid = ",".join(uids)
         stats = _user_stats(t, uid, days)
         book_stats = None
         if cfg.get("books", {}).get("in_wrapped", True):

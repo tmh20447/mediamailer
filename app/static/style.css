@@ -271,3 +271,15 @@ pre.codes { background: var(--bg2); border: 1px solid var(--border); padding: 16
 .rel-head h2 { margin: 0; font-size: 19px; }
 .rel-head time { margin-left: auto; color: var(--muted); font-size: 12.5px; }
 .doc p a, .doc li a, .doc details a, p.muted a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.instances { display: grid; gap: 10px; justify-items: start; }
+.inst, .inst-form { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; background: var(--bg2); box-shadow: 0 0 0 1px var(--line); }
+.inst { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inst-text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.inst-form { display: grid; gap: 12px; } .inst-form p { margin: 0; overflow-wrap: anywhere; }
+.inst-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: end; }
+.inst-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inst-form .result { font-size: 13px; } .inst-form .result.ok { color: #6ee7b7; } .inst-form .result.err { color: #fca5a5; }
+.overlap { margin: 0 0 14px; padding: 11px 14px; border-radius: 10px; background: rgba(251,146,60,.09); box-shadow: 0 0 0 1px rgba(251,146,60,.28); color: #fdba74; font-size: 13px; line-height: 1.5; }
+.doc pre { max-width: 100%; box-sizing: border-box; overflow-x: auto; padding: 12px 14px; border-radius: 10px; background: var(--bg2); box-shadow: 0 0 0 1px var(--line); font-size: 12px; line-height: 1.5; }
+.doc pre code { padding: 0; background: none; box-shadow: none; border: 0; white-space: pre; overflow-wrap: normal; }
+.doc ul.plain { list-style: none; padding: 0; }

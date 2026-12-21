@@ -83,6 +83,10 @@ class Jellyfin:
         item = str(thumb or "").removeprefix("jf:")
         return f"{self.base}/Items/{item}/Images/Primary?maxWidth={width}&maxHeight={height}&quality=85" if item else ""
 
+    def stop(self, session_id: str) -> None:
+        r = httpx.post(f"{self.base}/Sessions/{session_id}/Playing/Stop", headers=self._headers(), timeout=self.timeout)
+        r.raise_for_status()
+
     # ---- recently added (Tautulli shape)
     def libraries(self) -> list[dict]:
         return self._get("/Library/VirtualFolders") or []

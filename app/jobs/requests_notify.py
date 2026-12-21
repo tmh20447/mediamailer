@@ -201,6 +201,16 @@ SOFTWARE_RECENT = 2 * 86400
 
 
 def software_check(cfg: dict) -> dict:
+    """Every connected SeerrNG in turn."""
+    from ..instances import views
+    results = {iid: _software_check(c, iid) for iid, _n, c in views(cfg, "requests") if not iid or _seerr(c).configured}
+    out = results.pop("")
+    for r in results.values():
+        out = {**r, **out, "sent": out.get("sent", 0) + r.get("sent", 0)}
+    return out
+
+
+def _software_check(cfg: dict, iid: str) -> dict:
     """Email game/software request updates. SeerrNG keeps these out of webhooks, so
     compare its request list with what was already handled."""
     o = _seerr(cfg)
@@ -214,11 +224,11 @@ def software_check(cfg: dict) -> dict:
         return {"error": str(e)}
     now = time.time()
     # First run, or switched off for a while: note where things stand, email nobody.
-    baseline = now - (db.kv_ts(SOFTWARE_POLL) or 0) > SOFTWARE_RECENT
+    baseline = now - (db.kv_ts(SOFTWARE_POLL + iid) or 0) > SOFTWARE_RECENT
     sent = 0
     for r in rows:
         code = SOFTWARE_CODES.get(r.get("status"))
-        key = f"{r['id']}:{r.get('attempt') or 0}:{code}"
+        key = f"{iid}{r['id']}:{r.get('attempt') or 0}:{code}"
         # Old rows are skipped by age because "notified" entries expire after 90 days.
         if not code or now - iso_epoch(r.get("updatedAt")) > SOFTWARE_RECENT or db.was_notified("software", key):
             continue
@@ -240,7 +250,7 @@ def software_check(cfg: dict) -> dict:
             extra=[{"name": "Platform", "value": platform}] if platform else [],
             footer_note=f"You're receiving this because of a request on {cfg.get('server_name') or 'Media Server'}.")
         sent += 1 if res["sent"] else 0
-    db.kv_touch(SOFTWARE_POLL)
+    db.kv_touch(SOFTWARE_POLL + iid)
     return {"checked": len(rows), "sent": sent, "baseline": baseline}
 
 

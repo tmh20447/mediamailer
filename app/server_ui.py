@@ -16,8 +16,9 @@ from fastapi.templating import Jinja2Templates
 
 from . import __version__, auth, config, db, media
 from .names import install as install_names
+from .instances import arrs, views
+from .integrations.multi import image_request, tag, untag
 from .integrations import unraid
-from .integrations.arr import Arr
 from .integrations.audiobookshelf import Audiobookshelf
 from .integrations.bookshelf import Bookshelf
 from .integrations.kavita import Kavita
@@ -48,16 +49,6 @@ def _taut(cfg):
 
 def _seerr(cfg):
     return Overseerr(cfg["overseerr"]["url"], cfg["overseerr"]["api_key"])
-
-
-def _sonarr(cfg):
-    a = cfg.get("arr", {})
-    return Arr(a.get("sonarr_url"), a.get("sonarr_api_key"))
-
-
-def _radarr(cfg):
-    a = cfg.get("arr", {})
-    return Arr(a.get("radarr_url"), a.get("radarr_api_key"))
 
 
 def _seerr_call(cfg, method: str, path: str, **kw):
@@ -96,7 +87,7 @@ def p_activity(cfg):
             "user": s.get("friendly_name") or s.get("user"),
             "title": title, "type": s.get("media_type"),
             "thumb": s.get("grandparent_thumb") or s.get("thumb"),
-            "player": f'{s.get("player") or ""} ({s.get("product") or ""})'.strip(),
+            "player": f'{s.get("player") or ""} ({s.get("product") or ""})'.strip() + (f" · {s['_server']}" if s.get("_server") else ""),
             "state": s.get("state"), "progress": int(float(s.get("progress_percent") or 0)),
             "decision": (s.get("transcode_decision") or "").replace("copy", "direct stream"),
             "quality": s.get("quality_profile") or "",
@@ -128,15 +119,12 @@ def p_libraries(cfg):
     out = {"configured": True, "libs": libs, "books": {}}
     jobs = {}
     with ThreadPoolExecutor(3) as ex:
-        b = cfg.get("bookshelf", {})
-        if b.get("url") and b.get("api_key"):
-            jobs["Bookshelf"] = ex.submit(lambda: Bookshelf(b["url"], b["api_key"]).counts())
-        ab = cfg.get("audiobookshelf", {})
-        if ab.get("url") and ab.get("api_token"):
-            jobs["Audiobookshelf"] = ex.submit(lambda: Audiobookshelf(ab["url"], ab["api_token"]).counts())
-        k = cfg.get("kavita", {})
-        if k.get("url") and k.get("api_key"):
-            jobs["Kavita"] = ex.submit(lambda: Kavita(k["url"], k["api_key"]).counts())
+        for _id, name, c in views(cfg, "app", ["bookshelf", "audiobookshelf", "kavita"]):
+            for label, client in (("Bookshelf", Bookshelf(c["bookshelf"].get("url"), c["bookshelf"].get("api_key"))),
+                                  ("Audiobookshelf", Audiobookshelf(c["audiobookshelf"].get("url"), c["audiobookshelf"].get("api_token"))),
+                                  ("Kavita", Kavita(c["kavita"].get("url"), c["kavita"].get("api_key")))):
+                if client.configured:
+                    jobs[name or label] = ex.submit(client.counts)
         for name, fut in jobs.items():
             try:
                 out["books"][name] = fut.result(timeout=40)
@@ -174,6 +162,32 @@ def _req_title(cfg, req):
 
 
 def p_requests(cfg):
+    """Every connected Seerr. Ids of additional ones look like "<connection>~<id>"."""
+    vs = [(i, n, c) for i, n, c in views(cfg, "requests") if _seerr(c).configured]
+    if len(vs) < 2:
+        return _p_requests(vs[0][2], vs[0][0]) if vs else {"configured": False}
+    out = {"configured": True, "counts": {}, "pending": [], "recent": []}
+    failed = None
+    for iid, name, c in vs:
+        try:
+            d = _p_requests(c, iid)
+        except Exception as e:  # noqa: BLE001
+            failed = e
+            continue
+        for k, v in d["counts"].items():
+            if isinstance(v, int):
+                out["counts"][k] = out["counts"].get(k, 0) + v
+        for k in ("pending", "recent"):
+            out[k] += [{**r, "by": f"{r['by']} · {name}" if name else r["by"]} for r in d[k]]
+    if failed and not out["counts"]:
+        raise failed
+    for k in ("pending", "recent"):
+        out[k].sort(key=lambda r: r["created"] or "", reverse=True)
+    out["recent"] = out["recent"][:8]
+    return out
+
+
+def _p_requests(cfg, iid=""):
     o = _seerr(cfg)
     if not o.configured:
         return {"configured": False}
@@ -185,7 +199,7 @@ def p_requests(cfg):
         title, year, poster = _req_title(cfg, r)
         by = r.get("requestedBy") or {}
         seasons = [s.get("seasonNumber") for s in r.get("seasons") or []]
-        return {"id": r.get("id"), "title": title, "year": year, "type": r.get("type"),
+        return {"id": tag(iid, r.get("id")), "title": title, "year": year, "type": r.get("type"),
                 "tmdb": (r.get("media") or {}).get("tmdbId"),
                 "poster": f"https://image.tmdb.org/t/p/w154{poster}" if poster else "",
                 "by": by.get("displayName") or by.get("plexUsername") or by.get("email"),
@@ -201,12 +215,11 @@ def p_requests(cfg):
 
 def p_upcoming(cfg):
     out = {"configured": False, "items": []}
-    for name, arr in (("sonarr", _sonarr(cfg)), ("radarr", _radarr(cfg))):
-        if not arr.configured:
-            continue
+    seen: dict = {}
+    for _name, app, arr, _id in arrs(cfg):
         out["configured"] = True
         for e in arr.calendar(days=8):
-            if name == "sonarr":
+            if app == "sonarr":
                 when = e.get("airDateUtc") or e.get("airDate")
                 ser = e.get("series") or {}
                 title = f'{ser.get("title", "?")} - S{int(e.get("seasonNumber") or 0):02d}E{int(e.get("episodeNumber") or 0):02d}'
@@ -217,19 +230,19 @@ def p_upcoming(cfg):
                 title = f'{e.get("title")} ({e.get("year")})'
                 sub = "digital" if e.get("digitalRelease") else ("physical" if e.get("physicalRelease") else "cinemas")
                 kind = "movie"
-            out["items"].append({"when": when, "title": title, "sub": sub, "kind": kind,
-                                 "has_file": bool(e.get("hasFile"))})
+            row = seen.setdefault((kind, title.lower()), {"when": when, "title": title, "sub": sub, "kind": kind,
+                                                          "has_file": False})
+            row["has_file"] = row["has_file"] or bool(e.get("hasFile"))
+    out["items"] = list(seen.values())
     out["items"].sort(key=lambda x: x["when"] or "")
     return out
 
 
 def p_downloads(cfg):
     out = {"configured": False, "arrs": []}
-    for name, arr in (("Sonarr", _sonarr(cfg)), ("Radarr", _radarr(cfg))):
-        if not arr.configured:
-            continue
+    for name, app, arr, iid in arrs(cfg):
         out["configured"] = True
-        row = {"name": name, "queue": 0, "items": [], "problems": [], "missing": None, "disks": []}
+        row = {"name": name, "id": iid, "queue": 0, "items": [], "problems": [], "missing": None, "disks": []}
         try:
             q = arr._get("/queue", page=1, pageSize=15, includeSeries="true", includeMovie="true",
                          includeUnknownSeriesItems="true", includeUnknownMovieItems="true")
@@ -247,7 +260,7 @@ def p_downloads(cfg):
             row["error"] = str(e)[:150]
         row["problems"] = arr.queue_problems()
         try:
-            miss = arr._get("/wanted/missing", page=1, pageSize=1, monitored="true") if name == "Sonarr" \
+            miss = arr._get("/wanted/missing", page=1, pageSize=1, monitored="true") if app == "sonarr" \
                 else arr._get("/wanted/missing", page=1, pageSize=1)
             row["missing"] = int(miss.get("totalRecords") or 0)
         except Exception:
@@ -311,23 +324,14 @@ def api_panel(panel: str):
 def plex_image(thumb: str, w: int = 200, h: int = 300):
     """Poster proxy through Tautulli so the API key never reaches the browser."""
     cfg = config.load()
-    if thumb.startswith("jf:"):
-        jf = media.jellyfin(cfg)
-        if not jf.configured:
-            return Response(status_code=404)
-        try:
-            r = httpx.get(jf.image_url(thumb, w, h), headers=jf._headers(), timeout=15)
-            return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"),
-                            headers={"Cache-Control": "private, max-age=3600"})
-        except Exception:
-            return Response(status_code=502)
-    t = _taut(cfg)
-    if not (t.configured and thumb.startswith("/library/")):
+    iid, rest = untag(thumb)
+    c = next((c for i, _n, c in media.server_views(cfg) if i == iid), None)
+    client = media.source(c) if c else None
+    if not client or not client.configured or not rest.startswith(("jf:", "/library/")):
         return Response(status_code=404)
+    url, headers = image_request(client, rest, w, h)
     try:
-        r = httpx.get(f"{t.base}/api/v2", params={"apikey": t.api_key, "cmd": "pms_image_proxy",
-                                                   "img": thumb, "width": w, "height": h,
-                                                   "fallback": "poster"}, timeout=15)
+        r = httpx.get(url, headers=headers, timeout=15)
         return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"),
                         headers={"Cache-Control": "private, max-age=3600"})
     except Exception:
@@ -337,12 +341,14 @@ def plex_image(thumb: str, w: int = 200, h: int = 300):
 # ---------------------------------------------------------------- actions
 
 @router.post("/action/request/{rid}/{verb}")
-def request_action(rid: int, verb: str):
+def request_action(rid: str, verb: str):
     if verb not in ("approve", "decline"):
         return JSONResponse({"ok": False, "message": "Unknown action."})
     cfg = config.load()
     try:
-        _seerr_call(cfg, "POST", f"/request/{rid}/{verb}")
+        iid, num = untag(rid)
+        c = next(c for i, _n, c in views(cfg, "requests") if i == iid)
+        _seerr_call(c, "POST", f"/request/{int(num)}/{verb}")
         db.applog("info", f"Request {rid} {verb}d from the Server page")
         return JSONResponse({"ok": True, "message": f"Request {verb}d.", "refresh": "requests"})
     except Exception as e:  # noqa: BLE001
@@ -353,10 +359,14 @@ def request_action(rid: int, verb: str):
 async def stop_stream(request: Request):
     body = await request.json()
     cfg = config.load()
-    t = _taut(cfg)
     msg = (body.get("message") or "This stream was stopped by the server admin.").strip()
     try:
-        t._cmd("terminate_session", session_key=body.get("key"), session_id=body.get("id") or "", message=msg)
+        iid, key = untag(body.get("key"))
+        c = next(c for i, _n, c in media.server_views(cfg) if i == iid)
+        if media.is_jelly(c):
+            media.jellyfin(c).stop(key)
+        else:
+            _taut(c)._cmd("terminate_session", session_key=key, session_id=body.get("id") or "", message=msg)
         db.applog("info", f"Stopped stream {body.get('key')} ({body.get('user')}) from the Server page")
         return JSONResponse({"ok": True, "message": f"Stopped {body.get('user')}'s stream.", "refresh": "activity"})
     except Exception as e:  # noqa: BLE001
@@ -366,29 +376,35 @@ async def stop_stream(request: Request):
 @router.post("/action/plex-scan")
 def plex_scan():
     cfg = config.load()
-    p = cfg.get("plex", {})
-    base = (p.get("url") or "").rstrip("/")
-    if not (base.startswith("http") and len(base) > 8 and p.get("token")):
+    done, failed = [], []
+    for _id, name, c in media.server_views(cfg):
+        p, base = c["plex"], (c["plex"].get("url") or "").rstrip("/")
+        if c["media_server"]["type"] != "plex" or not (base.startswith("http") and len(base) > 8 and p.get("token")):
+            continue
+        try:
+            r = httpx.get(f"{base}/library/sections/all/refresh", headers={"X-Plex-Token": p["token"]}, timeout=20)
+            r.raise_for_status()
+            done.append(name or "Plex")
+        except Exception as e:  # noqa: BLE001
+            failed.append(f"{name or 'Plex'}: {str(e)[:120]}")
+    if failed:
+        return JSONResponse({"ok": False, "message": "Plex scan failed. " + " ".join(failed)})
+    if not done:
         return JSONResponse({"ok": False, "message": "Set the Plex URL and token in Settings first."})
-    try:
-        r = httpx.get(f"{base}/library/sections/all/refresh", headers={"X-Plex-Token": p["token"]}, timeout=20)
-        r.raise_for_status()
-        return JSONResponse({"ok": True, "message": "Plex is rescanning every library."})
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"ok": False, "message": f"Plex scan failed: {str(e)[:160]}"})
+    return JSONResponse({"ok": True, "message": f"{' and '.join(done)} {'is' if len(done) == 1 else 'are'} rescanning every library."})
 
 
 @router.post("/action/arr-search/{which}")
 def arr_search_missing(which: str):
     cfg = config.load()
-    arr = _sonarr(cfg) if which == "sonarr" else _radarr(cfg) if which == "radarr" else None
-    if not arr or not arr.configured:
+    label, app, arr, _id = next((a for a in arrs(cfg) if a[3] == which), ("", "", None, ""))
+    if not arr:
         return JSONResponse({"ok": False, "message": "Not configured."})
-    name = "MissingEpisodeSearch" if which == "sonarr" else "MissingMoviesSearch"
+    name = "MissingEpisodeSearch" if app == "sonarr" else "MissingMoviesSearch"
     try:
         r = httpx.post(f"{arr.base}/api/v3/command", headers={"X-Api-Key": arr.api_key},
                        json={"name": name}, timeout=20)
         r.raise_for_status()
-        return JSONResponse({"ok": True, "message": f"{which.title()} is searching for everything missing."})
+        return JSONResponse({"ok": True, "message": f"{label} is searching for everything missing."})
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"ok": False, "message": f"Search failed: {str(e)[:160]}"})
