@@ -11,7 +11,7 @@
       — add that as an Organizr tab, or set a dedicated newsletter domain in Settings → General.
       {% endif %}</p>
     {% if newsletters %}
-    <table class="data">
+    <table class="data" data-paged>
       <tr><th>Sent</th><th>Digest</th><th>Subject</th><th></th></tr>
       {% for n in newsletters %}
       <tr>

@@ -114,6 +114,10 @@ class RomM(_Http):
     def _ping(self):
         self._get("/api/roms", limit=1)
 
+    def users(self) -> list[dict]:
+        """The token needs the users.read scope."""
+        return [{"username": u.get("username"), "email": u.get("email") or ""} for u in self._get("/api/users") or []]
+
     @staticmethod
     def _asset(path: str) -> str:
         path = "/" + path.split("?")[0].lstrip("/")
@@ -380,6 +384,11 @@ class Grimmory(_Http):
     def _ping(self):
         self._login()
 
+    def users(self) -> list[dict]:
+        """The Grimmory user must be an admin."""
+        return [{"username": u.get("username"), "name": u.get("name") or "", "email": u.get("email") or ""}
+                for u in self._get("/api/v1/users") or []]
+
     def recently_added(self, days: int = 7, limit: int = 20) -> list[dict]:
         rows = self._get("/api/v1/app/books/recently-added", limit=max(1, min(int(limit) * 3, 100)))
         cutoff = time.time() - days * 86400
@@ -418,6 +427,11 @@ class Komga(_Http):
 
     def _ping(self):
         self._get("/api/v2/users/me")
+
+    def users(self) -> list[dict]:
+        """Komga signs people in by email. The key must belong to an admin."""
+        return [{"username": u["email"].split("@")[0], "email": u["email"]}
+                for u in self._get("/api/v2/users") or [] if u.get("email")]
 
     def recently_added(self, days: int = 7, limit: int = 20) -> list[dict]:
         data = self._get("/api/v1/series/new", size=max(1, min(int(limit) * 3, 100)))

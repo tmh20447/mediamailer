@@ -95,9 +95,24 @@ def get_users(cfg: dict) -> list[dict]:
         except Exception:
             pass
 
+    names = {n.lower(): n for n in users}
+    for uname, p in (cfg.get("people") or {}).items():
+        rec = rec_for(names.get(uname.lower(), uname))
+        if rec["friendly_name"] == rec["username"] and p.get("name"):
+            rec["friendly_name"] = p["name"]
+        if p.get("from") and p["from"] not in rec["sources"]:
+            rec["sources"].append(p["from"])
+        rec["imported"] = uname
+        if p.get("email") and not rec["email"]:
+            rec["email"], rec["email_source"] = p["email"], p.get("from") or "import"
+        elif p.get("email") and p["email"].lower() != rec["email"].lower():
+            rec.setdefault("other_emails", []).append(p["email"])
+
     for uname, ov in overrides.items():
         rec = rec_for(uname)
         if ov.get("email"):
+            if rec["email"] and rec["email"].lower() != ov["email"].lower():
+                rec.setdefault("other_emails", []).append(rec["email"])
             rec["email"] = ov["email"]
             rec["email_source"] = "manual"
         rec["digest_optout"] = bool(ov.get("digest_optout", False))
@@ -110,6 +125,16 @@ def get_users(cfg: dict) -> list[dict]:
         rec.setdefault("calendar_optout", False)
         if not rec["sources"]:
             rec["sources"] = ["manual"]
+
+    # Accounts someone joined by hand. The main one's settings count.
+    names = {n.lower(): n for n in users}
+    for alias, main in (cfg.get("merges") or {}).items():
+        target = users.get(names.get(main.lower(), ""))
+        if not target:
+            continue        # the main account is gone: show the other one again
+        other = users.pop(names.get(alias, ""), None) if names.get(alias) != target["username"] else None
+        _fold(target, other or {"username": alias})
+        target.setdefault("merged", []).append(other["username"] if other else alias)
 
     rows = sorted(users.values(), key=lambda r: r["username"].lower())
     return _merge_people(rows) if len(servers) > 1 else rows
@@ -127,14 +152,41 @@ def _merge_people(rows: list[dict]) -> list[dict]:
             if r["email"]:
                 by_email[r["email"].strip().lower()] = r
             continue
-        first.setdefault("aliases", []).append(r["username"])
-        if float(r["last_seen"] or 0) > float(first["last_seen"] or 0):
-            first["last_seen"] = r["last_seen"]
-        first["is_active"] = first["is_active"] or r["is_active"]
-        first["sources"] += [x for x in r["sources"] if x not in first["sources"]]
+        _fold(first, r)
         for k in ("digest_optout", "inactivity_optout", "calendar_optout"):
             first[k] = first[k] or r[k]
     return out
+
+
+def _fold(main: dict, other: dict) -> None:
+    """other is the same person as main."""
+    main.setdefault("aliases", []).extend([other["username"], *other.get("aliases", [])])
+    if float(other.get("last_seen") or 0) > float(main["last_seen"] or 0):
+        main["last_seen"] = other["last_seen"]
+    main["is_active"] = main["is_active"] or other.get("is_active", False)
+    main["sources"] += [x for x in other.get("sources", []) if x not in main["sources"] and x != "manual"]
+    if other.get("email") and not main["email"]:
+        main["email"], main["email_source"] = other["email"], other["email_source"]
+    extra = [e for e in [other.get("email"), *other.get("other_emails", [])] if e and e.lower() != main["email"].lower()]
+    if extra:
+        main.setdefault("other_emails", []).extend(e for e in extra if e not in main.get("other_emails", []))
+
+
+def person(cfg: dict, username="", email="") -> dict | None:
+    """Who an event is about, by any of their user names or addresses."""
+    name, email = str(username or "").lower(), str(email or "").lower()
+    rows = get_users(cfg)
+    return (next((u for u in rows if name and name in (n.lower() for n in all_names(u))), None)
+            or next((u for u in rows if email and email in (e.lower() for e in [u["email"], *u.get("other_emails", [])])), None))
+
+
+def one_name(cfg: dict):
+    """name -> the name that person goes by once their accounts are merged."""
+    known = {}
+    for u in get_users(cfg) if cfg.get("merges") else []:
+        if u.get("merged"):
+            known.update({n.lower(): u["friendly_name"] for n in all_names(u)})
+    return lambda *names: next((known[n.lower()] for n in names if n and n.lower() in known), next((n for n in names if n), "Unknown"))
 
 
 def all_names(user: dict) -> list[str]:

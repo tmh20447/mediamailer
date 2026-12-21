@@ -17,7 +17,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Respons
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, changelog, config, db, emailmeta, helpdocs, instances, mailer, scheduler, themes, userdir, wizard
+from . import __version__, auth, changelog, config, db, emailmeta, helpdocs, instances, mailer, people, scheduler, themes, userdir, wizard
 from .media import has_server as msrc_has_server
 from .names import install as install_names, names
 from .integrations import unraid
@@ -190,7 +190,7 @@ def whats_new_seen(request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
     return templates.TemplateResponse(request, "settings.html", ctx(
-        request, "settings", instances=instances.ui(config.load()), one_sender=wizard.one_sender(config.load()), saved=saved, images=mailer.list_images(),
+        request, "settings", instances=instances.ui(config.load()), app_groups=wizard.app_groups(), one_sender=wizard.one_sender(config.load()), saved=saved, images=mailer.list_images(),
         app_themes=themes.swatches(), email_themes=themes.swatches(emails=True),
         request_emails=[e for e in emailmeta.CATALOG if e["kind"] == "request"]))
 
@@ -284,6 +284,7 @@ def users_page(request: Request):
     inact = {r["username"]: r for r in db.all_inactivity()}
     return templates.TemplateResponse(request, "users.html", ctx(
         request, "users", users=users, inact=inact,
+        import_from=people.sources(cfg),
         bounced={b["email"]: b for b in db.bounces_all()},
         human_ago=inactivity.human_ago,
     ))
@@ -1496,7 +1497,8 @@ async def save_user(request: Request):
     if username:
         cfg = config.load()
         ov = cfg["user_overrides"].setdefault(username, {})
-        ov["email"] = str(form.get("email", "")).strip()
+        if "email" in form:
+            ov["email"] = str(form["email"]).strip()
         ov["digest_optout"] = form.get("digest_optout") == "on"
         ov["inactivity_optout"] = form.get("inactivity_optout") == "on"
         ov["calendar_optout"] = form.get("calendar_optout") == "on"
@@ -1504,7 +1506,53 @@ async def save_user(request: Request):
         if "push_url" in form and str(form.get("push_url", "")).strip() != "••••••":
             ov["push_url"] = str(form.get("push_url", "")).strip()
         config.save(cfg)
-    return RedirectResponse("/users", status_code=303)
+    return JSONResponse({"ok": bool(username), "message": "Saved." if username else "No user given."})
+
+
+@app.post("/api/users/{action}")
+async def users_edit(action: str, request: Request):
+    """Import people from a service, join accounts, split them again, or forget an imported one."""
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "message": "Invalid request."}, status_code=400)
+    cfg = config.load()
+    name, source = str(body.get("username") or ""), str(body.get("source") or "")
+    if action in ("preview", "import"):
+        service = next((x for x in people.sources(cfg) if x["id"] == source), None)
+        if not service:
+            return JSONResponse({"ok": False, "message": "That service isn't connected."}, status_code=404)
+        try:
+            if action == "preview":
+                return JSONResponse({"ok": True, "label": service["label"], "users": await run_in_threadpool(people.preview, cfg, source)})
+            n = await run_in_threadpool(people.do_import, cfg, source, [p for p in body.get("picks") or [] if isinstance(p, dict)])
+        except Exception as e:  # noqa: BLE001
+            code = getattr(getattr(e, "response", None), "status_code", 0)
+            why = "its key isn't allowed to list users (it may need an admin's)" if code in (401, 403) else "it didn't answer"
+            return JSONResponse({"ok": False, "message": f"Couldn't get users from {service['label']}: {why}."}, status_code=502)
+        message = f"Imported {n} {'person' if n == 1 else 'people'} from {service['label']}."
+    elif action == "merge":
+        names = [str(x) for x in body.get("usernames") or []]
+        main, email = str(body.get("main") or ""), str(body.get("email") or "").strip()
+        known = {u["username"] for u in await run_in_threadpool(userdir.get_users, cfg)}
+        if len(set(names)) < 2 or main not in names or not known.issuperset(names):
+            return JSONResponse({"ok": False, "message": "Pick at least two people, and which name to keep."}, status_code=400)
+        people.merge(cfg, main, names, email)
+        message = f"Merged into {main}."
+    elif action == "separate":
+        people.separate(cfg, name)
+        message = f"{name} is separate again."
+    elif action == "remove":
+        if not people.remove(cfg, name):
+            return JSONResponse({"ok": False, "message": "Only imported people can be removed."}, status_code=400)
+        message = f"Removed {name}."
+    else:
+        return JSONResponse({"ok": False, "message": "Unknown action."}, status_code=404)
+    config.save(cfg)
+    stats_job.clear_cache()
+    return JSONResponse({"ok": True, "message": message, "reload": True})
 
 
 @app.post("/users/clear-bounce")

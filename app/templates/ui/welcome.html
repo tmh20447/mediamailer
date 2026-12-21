@@ -46,7 +46,7 @@
   let S = {{ wizard | tojson }};
   const marks = {}, box = document.getElementById('step'), nav = document.getElementById('steps');
   const testTo = {{ (cfg.smtp.from_email or '') | tojson }};
-  let cur = 0, typed = {}, chosen = {};
+  let cur = 0, typed = {}, chosen = {}, group = '';
   Object.entries(S.picked).forEach(([k, v]) => { if (k !== 'look' && v && v.length) marks[k] = 'done'; });
 
   function el(tag, props, ...kids) {
@@ -106,15 +106,23 @@
   function drawOptions(st) {
     const sel = picks(st), groups = {};
     st.options.forEach(o => (groups[o.group || ''] ??= []).push(o));
-    const out = Object.entries(groups).map(([g, list]) => el('fieldset', { class: 'opts' },
-      g ? el('legend', {}, g) : null, ...list.map(o => el('label', { class: 'opt' },
+    // Many apps: one category at a time. Its picked apps' fields show below it.
+    const names = Object.keys(groups), many = names.length > 1;
+    if (many && !names.includes(group)) group = names[0];
+    const chips = many ? [el('div', { class: 'chips', role: 'group', 'aria-label': 'Category' }, ...names.map(g => {
+      const n = groups[g].filter(o => sel.includes(o.id)).length;
+      return el('button', { type: 'button', 'aria-pressed': String(g === group), onclick: () => { group = g; draw(); } }, n ? `${g} (${n})` : g);
+    }))] : [];
+    const shown = many ? [[group, groups[group]]] : Object.entries(groups);
+    const out = shown.map(([g, list]) => el('fieldset', { class: 'opts' },
+      g ? el('legend', { style: 'position:absolute;left:-9999px' }, g) : null, ...list.map(o => el('label', { class: 'opt' },
         el('input', { type: st.multi ? 'checkbox' : 'radio', name: 'opt-' + st.id, value: o.id, checked: sel.includes(o.id), onchange: e => {
           chosen[st.id] = st.multi ? (e.target.checked ? [...picks(st), o.id] : picks(st).filter(x => x !== o.id)) : [o.id];
           if (o.preset) Object.assign(typed, o.preset);
           draw(); const again = box.querySelector(`input[value="${o.id}"]`); if (again) again.focus();
         } }), o.swatch ? swatch(o.swatch) : null, el('b', {}, o.label), o.blurb ? el('span', {}, o.blurb) : null))));
-    st.options.filter(o => sel.includes(o.id)).forEach(o => out.push(details(o, st.multi)));
-    return out;
+    st.options.filter(o => sel.includes(o.id) && (!many || o.group === group)).forEach(o => out.push(details(o, st.multi)));
+    return [...chips, ...out];
   }
   // Request apps can send their own emails; people should only hear from one system.
   function oneSender(st) {

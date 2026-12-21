@@ -3,10 +3,13 @@
 {% block content %}
 <div class="doc">
 <div class="page-head"><div><h1>What's new</h1><p>Every version and what changed. You're running {{ 'a development build' if version == 'dev' else 'v' ~ version }}.</p></div></div>
-<nav class="toc" aria-label="Versions">{% for r in releases %}<a href="#v{{ r.version }}">{{ r.version }}</a>{% endfor %}</nav>
+<nav data-tabs aria-label="Version"></nav>
 {% for r in releases %}
-<section class="card"><div class="rel-head"><h2 id="v{{ r.version }}">{{ r.version }}</h2>{% if r.version == version %}<span class="pill up">You're on this</span>{% endif %}{% if r.date %}<time datetime="{{ r.date }}">{{ r.date }}</time>{% endif %}</div>
-  {{ rel.notes(r) }}
+<section class="card" data-tab="{{ r.version }}"><div class="rel-head"><h2 id="v{{ r.version }}">{{ r.version }}</h2>{% if r.version == version %}<span class="pill up">You're on this</span>{% endif %}{% if r.date %}<time datetime="{{ r.date }}">{{ r.date }}</time>{% endif %}</div>
+  {% set size = namespace(n=0) %}{% for g in r.groups %}{% set size.n = size.n + g['items'] | length %}{% endfor %}
+  {% if size.n > 14 %}{% for p in r.intro %}<p>{{ p }}</p>{% endfor %}
+  {% for g in r.groups %}<details class="by-user"{{ ' open' if loop.first }}><summary>{{ g.title or 'Notes' }} <span class="muted small">{{ g['items'] | length }}</span></summary>{{ rel.notes({'intro': [], 'groups': [{'title': '', 'items': g['items']}]}) }}</details>{% endfor %}
+  {% else %}{{ rel.notes(r) }}{% endif %}
 </section>
 {% else %}<p class="muted">The version history isn't in this build. See <a href="https://github.com/tmh20447/mediamailer/releases" target="_blank" rel="noopener">GitHub releases</a>.</p>
 {% endfor %}

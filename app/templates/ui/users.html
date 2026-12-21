@@ -1,21 +1,35 @@
 {% extends "base.html" %}
 {% block content %}
 {% set n = sys_names() %}
+{% macro icon(name) %}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if name == 'digest' %}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>{% elif name == 'calendar' %}<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>{% else %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>{% endif %}<path class="slash" d="M3 3l18 18"/></svg>{% endmacro %}
 <div class="page-head"><div><h1>Users</h1><p>Everyone on your server, merged from {{ (n.sources or ['the services you connect']) | join(', ') }}.</p></div></div>
+  {% if import_from %}
   <div class="card">
-    <h2>Users <span class="hint">edit to override email or opt out</span></h2>
+    <h2>Import people <span class="hint">from services that have their own accounts</span></h2>
+    <p class="muted small" style="margin:0 0 12px">{% if n.server %}Everyone on {{ n.server }} is already here. {% endif %}You choose who to add, and nobody gets a welcome email.</p>
+    <div class="actions" style="margin:0">{% for s in import_from %}<button type="button" class="btn secondary small" data-import="{{ s.id }}">Import from {{ s.label }}</button>{% endfor %}</div>
+  </div>
+  {% endif %}
+  <div class="card">
+    <h2>Users <span class="hint">changes save on their own</span></h2>
     {% if users %}
-    <table class="data">
-      <tr><th>User</th><th>Email</th><th>Linked in</th><th>Last seen</th><th>Digest</th><th>Calendar</th><th>Inactivity</th><th></th></tr>
+    <div class="actions" style="margin:0 0 12px"><button type="button" class="btn secondary small" id="merge" disabled>Merge selected</button>
+      <span class="muted small" id="merge-hint">Same person with two accounts? Tick both, then merge.</span></div>
+    <div class="tbl-wrap"><table class="data users" data-paged="10">
+      <tr><th style="width:34px"><span class="sr">Select</span></th><th>User</th><th>Email</th><th>Linked in</th><th>Last seen</th>
+        <th>Gets</th></tr>
       {% for u in users %}
-      <tr>
-        <form method="post" action="/users/save">
+      <tr data-user="{{ u.username }}" data-name="{{ u.friendly_name }}" data-emails="{{ (([u.email] if u.email else []) + (u.other_emails or [])) | unique | list | tojson | forceescape }}">
+        <td><input type="checkbox" class="pick" aria-label="Select {{ u.friendly_name }}"></td>
         <td><strong>{{ u.friendly_name }}</strong><br><span class="muted">{{ u.username }}</span>
-          <input type="hidden" name="username" value="{{ u.username }}"></td>
-        <td><input type="email" name="email" value="{{ u.email }}" placeholder="no email">
-          {% if u.email and u.email_source %}<br><span class="muted" style="font-size:11px;">email from {{ u.email_source }}</span>{% endif %}
+          {% for a in u.merged or [] %}<br><span class="muted small">also {{ a }}</span> <button type="button" class="linky" data-separate="{{ a }}">separate</button>{% endfor %}
+          {% if u.imported and u.sources | length == 1 %}<br><button type="button" class="linky" data-remove="{{ u.imported }}">remove</button>{% endif %}</td>
+        <td><input type="email" name="email" value="{{ u.email }}" placeholder="no email" aria-label="Email for {{ u.friendly_name }}">
+          {% if u.email and u.email_source %}<span class="muted" style="font-size:11px;">email from {{ u.email_source }}</span>{% endif %}
+          {% for e in u.other_emails or [] %}<br><span class="muted" style="font-size:11px;">also {{ e }}</span>{% endfor %}
           {% if u.email and bounced.get(u.email.lower()) %}<br><span class="pill down" title="{{ bounced[u.email.lower()].reason }}">bounced</span>
-            <button class="btn small secondary" formaction="/users/clear-bounce" name="email" value="{{ u.email }}" style="margin-left:4px">Retry address</button>{% endif %}
+            <button type="button" class="btn small secondary" data-retry="{{ u.email }}" style="margin-left:4px">Retry address</button>{% endif %}
           {% if cfg.push.enabled %}{% set ov = cfg.user_overrides.get(u.username, {}) %}
           <div style="display:flex;gap:6px;margin-top:6px">
             <select name="notify_via" aria-label="Notify via" style="max-width:110px;padding:6px 8px;font-size:12.5px">
@@ -29,16 +43,97 @@
           {% if st and st.flagged_for_removal %}<br><span class="pill down">flagged</span>
           {% elif st and st.warn_count %}<br><span class="pill warn">warned ×{{ st.warn_count }}</span>{% endif %}
         </td>
-        <td><label class="check"><input type="checkbox" name="digest_optout" {{ 'checked' if u.digest_optout }}> opt-out</label></td>
-        <td><label class="check"><input type="checkbox" name="calendar_optout" {{ 'checked' if u.calendar_optout }}> opt-out</label></td>
-        <td><label class="check"><input type="checkbox" name="inactivity_optout" {{ 'checked' if u.inactivity_optout }}> opt-out</label></td>
-        <td><button class="btn small secondary">Save</button></td>
-        </form>
+        <td class="gets">{% for key, what in [('digest', 'digests'), ('calendar', 'the release calendar'), ('inactivity', 'inactivity warnings')] %}<label title="{{ 'Doesn\'t get' if u[key ~ '_optout'] else 'Gets' }} {{ what }}. Click to change." data-what="{{ what }}">
+          <input type="checkbox" name="{{ key }}_optout" aria-label="{{ u.friendly_name }} opted out of {{ what }}" {{ 'checked' if u[key ~ '_optout'] }}>{{ icon(key) }}</label>{% endfor %}</td>
       </tr>
       {% endfor %}
-    </table>
+    </table></div>
     {% else %}
-    <p class="muted">No users found. {% if n.type == 'plex' %}Connect Tautulli{% else %}Connect {{ n.server_or }}{% endif %} in <a href="/settings">Settings</a> first.</p>
+    <p class="muted">No users found. {% if n.type == 'plex' %}Connect Tautulli{% else %}Connect {{ n.server_or }}{% endif %} in <a href="/settings#tab-connections">Settings</a> first.</p>
     {% endif %}
   </div>
+
+  <dialog id="people" class="news" aria-labelledby="people-title">
+    <header><h2 id="people-title"></h2><p id="people-lead"></p></header>
+    <div class="body" id="people-body" style="padding-top:16px"></div>
+    <footer><span class="result" id="people-result" role="status" style="margin-right:auto"></span>
+      <button type="button" class="btn secondary" id="people-cancel">Cancel</button><button type="button" class="btn" id="people-ok"></button></footer>
+  </dialog>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), rows = [...document.querySelectorAll('tr[data-user]')], dlg = $('people');
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  async function post(url, body) {
+    try {
+      const form = body instanceof FormData;
+      const r = await fetch(url, { method: 'POST', body: form ? body : JSON.stringify(body), headers: form ? {} : { 'Content-Type': 'application/json' } });
+      return await r.json();
+    } catch (e) { return { ok: false, message: 'Request failed. Is MediaMailer still running?' }; }
+  }
+  const finish = d => { toast(d.ok !== false, d.message); if (d.ok !== false) setTimeout(() => location.reload(), 700); };
+
+  // Each row saves itself. The email is only sent when it was edited, so it keeps following its source.
+  rows.forEach(row => row.addEventListener('change', async e => {
+    const f = e.target;
+    if (f.classList.contains('pick')) return picked();
+    if (!f.name || !f.reportValidity()) return;
+    const fd = new FormData(); fd.append('username', row.dataset.user);
+    row.querySelectorAll('[name]').forEach(i => { if (i.type === 'checkbox') { if (i.checked) fd.append(i.name, 'on'); } else if (i.name !== 'email' || i === f) fd.append(i.name, i.value); });
+    const label = f.closest('.gets label');
+    if (label) label.title = (f.checked ? "Doesn't get " : 'Gets ') + label.dataset.what + '. Click to change.';
+    const d = await post('/users/save', fd);
+    toast(d.ok !== false, label && d.ok !== false ? `${row.dataset.name} ${f.checked ? 'no longer gets' : 'gets'} ${label.dataset.what}.` : d.message);
+  }));
+  document.querySelectorAll('[data-retry]').forEach(b => { b.onclick = async () => { const fd = new FormData(); fd.append('email', b.dataset.retry); await fetch('/users/clear-bounce', { method: 'POST', body: fd }); finish({ message: 'Will try that address again.' }); }; });
+  document.querySelectorAll('[data-separate]').forEach(b => { b.onclick = async () => finish(await post('/api/users/separate', { username: b.dataset.separate })); });
+  document.querySelectorAll('[data-remove]').forEach(b => { b.onclick = async () => { if (b.dataset.sure) return finish(await post('/api/users/remove', { username: b.dataset.remove })); b.dataset.sure = 1; b.textContent = 'remove them?'; }; });
+
+  let onOk = null;
+  $('people-cancel').onclick = () => dlg.close();
+  $('people-ok').onclick = async () => {
+    $('people-ok').disabled = true; const d = await onOk(); $('people-ok').disabled = false;
+    if (d.ok === false) { $('people-result').className = 'result err'; $('people-result').textContent = d.message; } else { dlg.close(); finish(d); }
+  };
+  function open(title, lead, ok, body, run) {
+    $('people-title').textContent = title; $('people-lead').textContent = lead; $('people-ok').textContent = ok; $('people-result').textContent = '';
+    $('people-ok').hidden = !run; $('people-body').replaceChildren(...body); onOk = run; dlg.showModal();
+  }
+
+  // ---- merge
+  const chosen = () => rows.filter(r => r.querySelector('.pick').checked);
+  function picked() { const c = chosen(); $('merge').disabled = c.length < 2; $('merge').textContent = c.length > 1 ? `Merge ${c.length} selected` : 'Merge selected'; }
+  if ($('merge')) $('merge').onclick = () => {
+    const c = chosen(), emails = [...new Set(c.flatMap(r => JSON.parse(r.dataset.emails)))];
+    const radios = (name, items, checked) => items.map(([v, l]) => el('label', { className: 'check' }, el('input', { type: 'radio', name, value: v, checked: v === checked }), ' ' + l));
+    const main = c[0].dataset.user;
+    open('Merge accounts', 'They become one person: one set of emails, with their plays and requests counted together.', 'Merge', [
+      el('p', { className: 'muted', style: 'margin-top:0', textContent: 'Which account is the main one?' }), ...radios('main', c.map(r => [r.dataset.user, `${r.dataset.name} (${r.dataset.user})`]), main),
+      ...(emails.length ? [el('p', { className: 'muted', textContent: 'Which address should get their email?' }), ...radios('to', emails.map(x => [x, x]), emails[0])] : []),
+    ], () => post('/api/users/merge', { usernames: c.map(r => r.dataset.user), main: dlg.querySelector('[name=main]:checked').value, email: (dlg.querySelector('[name=to]:checked') || {}).value || '' }));
+  };
+
+  // ---- import
+  document.querySelectorAll('[data-import]').forEach(b => { b.onclick = async () => {
+    b.disabled = true; const d = await post('/api/users/preview', { source: b.dataset.import }); b.disabled = false;
+    if (!d.ok) return toast(false, d.message, true);
+    const fresh = d.users.filter(u => !u.known), known = d.users.length - fresh.length;
+    if (!fresh.length) return open('Import from ' + d.label, d.users.length ? `All ${d.users.length} people there are already in your list.` : 'It has no users.', '', [], null);
+    const lines = fresh.map(u => {
+      const pick = el('input', { type: 'checkbox', checked: !!u.same, ariaLabel: 'Import ' + u.username });
+      const into = el('select', { ariaLabel: 'Who is ' + u.username, onchange: () => { pick.checked = true; } }, el('option', { value: '', textContent: 'New person' }),
+        ...rows.map(r => el('option', { value: r.dataset.user, selected: r.dataset.user === u.same, textContent: 'Same as ' + r.dataset.name })));
+      return { u, pick, into, row: el('tr', {}, el('td', {}, pick), el('td', {}, el('strong', { textContent: u.name }), el('br'), el('span', { className: 'muted small', textContent: u.email || (u.username + ', no email') })), el('td', {}, into)) };
+    });
+    const table = el('table', { className: 'data' }, el('tr', {}, el('th', { style: 'width:34px' }), el('th', { textContent: 'In ' + d.label }), el('th', { textContent: 'Add as' })), ...lines.map(l => l.row));
+    table.dataset.paged = 10;
+    const all = el('button', { type: 'button', className: 'btn secondary small', textContent: 'Select all', onclick: () => { const on = lines.some(l => !l.pick.checked); lines.forEach(l => { l.pick.checked = on; }); } });
+    const wrap = el('div', {}, el('div', { className: 'actions', style: 'margin:0 0 12px' }, all), table);
+    open('Import from ' + d.label, `${known ? known + ' already in your list. ' : ''}Likely matches are ticked. New people start getting your emails, such as digests sent to everyone.`, 'Import', [wrap], () => {
+      const picks = lines.filter(l => l.pick.checked).map(l => ({ username: l.u.username, into: l.into.value }));
+      return picks.length ? post('/api/users/import', { source: b.dataset.import, picks }) : { ok: false, message: 'Tick at least one person.' };
+    });
+    pagedTable(table);
+  }; });
+})();
+</script>
 {% endblock %}

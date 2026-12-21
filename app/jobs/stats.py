@@ -17,7 +17,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from ..integrations.overseerr import Overseerr
-from .. import media as msrc
+from .. import media as msrc, userdir
 from ..integrations.tautulli import Tautulli
 
 CACHE_TTL = 900  # seconds — one refresh per 15 minutes is plenty for email jobs
@@ -207,10 +207,11 @@ def leaderboard(cfg, days: int = 30, limit: int = 20) -> dict:
         except Exception:
             return {"users": [], "titles": [], "days": days}
 
+        who_is = userdir.one_name(cfg)
         users = defaultdict(lambda: {"plays": 0, "seconds": 0, "transcodes": 0})
         titles = defaultdict(int)
         for r in rows:
-            who = r.get("friendly_name") or r.get("user") or "Unknown"
+            who = who_is(r.get("friendly_name"), r.get("user"))
             u = users[who]
             u["plays"] += 1
             u["seconds"] += _int(r.get("duration"))
@@ -299,9 +300,10 @@ def request_accountability(cfg, days: int | None = None,
             hist = t.history(length=10000)
         except Exception:
             hist = []
+        who_is = userdir.one_name(cfg)
         played_by: dict[str, set] = defaultdict(set)
         for h in hist:
-            who = (h.get("friendly_name") or h.get("user") or "").lower()
+            who = who_is(h.get("friendly_name"), h.get("user")).lower()
             for key in play_keys(h):
                 played_by[key].add(who)
 
@@ -319,8 +321,7 @@ def request_accountability(cfg, days: int | None = None,
             media = r.get("media") or {}
             key = media_key(media)
             by = r.get("requestedBy") or {}
-            who = (by.get("plexUsername") or by.get("jellyfinUsername") or by.get("displayName")
-                   or by.get("username") or "Unknown")
+            who = who_is(by.get("plexUsername"), by.get("jellyfinUsername"), by.get("displayName"), by.get("username"))
             slot = per_user[who]
             slot["email"] = by.get("email") or slot["email"]
             slot["requests"] += 1

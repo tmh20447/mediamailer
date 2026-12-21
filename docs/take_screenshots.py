@@ -126,6 +126,7 @@ def main():
         shot("themes", "/settings#theme-picker")
         shot("help", "/help")
         shot("changelog", "/changelog")
+        shot("settings", "/settings#tab-connections")
         shot("setup", "/welcome#step-1")
         g.goto("about:blank")
         shot("setup-look", "/welcome#step-6")

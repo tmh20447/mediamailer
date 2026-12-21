@@ -243,6 +243,9 @@ DEFAULTS = {
         "topic": "mediamailer",
         "discovery": True,
     },
+    # People imported from other services, and accounts joined into one: see people.py
+    "people": {},
+    "merges": {},
     # Additional connections of any service, see instances.py
     "instances": [],
     "wizarr": {

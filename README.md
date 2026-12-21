@@ -20,7 +20,7 @@ Email newsletters and notifications for your Plex, Jellyfin or Emby server and t
 | **Setup**: pick your media server, request app and other services; nothing is assumed | **Themes**: OLED silver, or the colors of an app you already run |
 | ![Help: walkthrough and FAQ](docs/screenshots/help.png) | ![What's new: every version and its notes](docs/screenshots/changelog.png) |
 | **Help**: a walkthrough that tracks progress, and an FAQ | **What's new**: every version and what changed |
-| ![Branding: upload your own logo](docs/screenshots/branding.png) | <img src="docs/screenshots/login-mobile.png" width="260" alt="Sign-in page on a phone"> |
+| ![Settings, one section at a time](docs/screenshots/branding.png) | <img src="docs/screenshots/login-mobile.png" width="260" alt="Sign-in page on a phone"> |
 | **Branding**: upload your own logo for emails and the app | Works on a phone |
 
 Screenshots use made-up demo data.

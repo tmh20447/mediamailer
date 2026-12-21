@@ -99,8 +99,8 @@ def test_wizard_theme_sets_app_and_emails(cfg):
 
 def test_changelog_is_parsed_and_escaped(tmp_path):
     rels = changelog.releases()
-    assert rels[0]["version"] == "1.8.0" and rels[-1]["version"] == "0.1.0" and rels[-1]["intro"]
-    assert all(r["groups"] or r["intro"] for r in rels) and any(i["sub"] for g in rels[0]["groups"] for i in g["items"])
+    assert {"1.9.0", "1.8.0"} <= {r["version"] for r in rels} and rels[-1]["version"] == "0.1.0" and rels[-1]["intro"]
+    assert all(r["groups"] or r["intro"] for r in rels) and any(i["sub"] for r in rels for g in r["groups"] for i in g["items"])
     p = tmp_path / "c.md"
     p.write_text("## [9.0.0]\n- **a** `<b>` <script>\n  - [l](https://x.test)\n")
     item = changelog.releases(str(p))[0]["groups"][0]["items"][0]

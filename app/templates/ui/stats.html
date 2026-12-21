@@ -3,8 +3,9 @@
 {% set n = sys_names() %}
 {% if unreachable %}<div class="flash err" role="alert">{{ n.history }} isn't answering, so there are no stats to show. Check that it's running, and its address in <a href="/settings">Settings</a>.</div>{% endif %}
 <div class="page-head"><div><h1>Stats</h1><p>Who's watching, what's forgotten, and how requests are going.</p></div></div>
+<nav data-tabs aria-label="Stats section" data-order="Requests|Reminders|By user|Watching|Unwatched|Library"></nav>
 
-<div class="card">
+<div class="card" data-tab="Requests">
   <h2>Request accountability
     <span class="hint">people asked for it &mdash; did they watch it?</span></h2>
   <p class="muted">
@@ -39,10 +40,10 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="Reminders">
   <h2>Upcoming reminders <span class="hint">{{ upcoming | length }} queued</span></h2>
   {% if upcoming %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>Title</th><th>Media</th><th>User</th><th>Email</th>
       <th>Added</th><th>Estimated send</th><th></th></tr>
     {% for r in upcoming %}
@@ -64,10 +65,10 @@
   {% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Reminders">
   <h2>Sent reminders <span class="hint">{{ sent_reminders | length }} sent</span></h2>
   {% if sent_reminders %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>Title</th><th>Media</th><th>User</th><th>Email</th>
       <th>Added</th><th>Sent at</th><th>Watched</th></tr>
     {% for r in sent_reminders %}
@@ -86,10 +87,10 @@
   {% else %}<p class="muted">No reminders sent yet.</p>{% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="By user">
   <h2>By user <span class="hint">watched / requested</span></h2>
   {% if breakdown.users %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>User</th><th>Requests</th><th>Watched</th><th>Not watched</th>
       <th>Pending</th><th>Skipped</th><th>Reminders</th><th>After reminder</th><th>Rate</th></tr>
     {% for u in breakdown.users %}
@@ -106,13 +107,13 @@
 
   {% for u in breakdown.users %}
     {% if u["items"] %}
-    <h3 style="margin:22px 0 6px;">{{ u.user }}
+    <details class="by-user"><summary>{{ u.user }}
       <span class="hint">{{ u.requests }} requests &middot; {{ u.not_watched }} not watched
-        &middot; {{ u.reminders }} reminders &middot; {{ u.success_pct }}% success</span></h3>
-    <table class="data">
+        &middot; {{ u.reminders }} reminders &middot; {{ u.success_pct }}% success</span></summary>
+    <table class="data" data-paged>
       <tr><th>Title</th><th>Media</th><th>Status</th><th>Added</th>
         <th>Reminder</th><th>Watched</th><th></th></tr>
-      {% for i in u["items"][:25] %}
+      {% for i in u["items"] %}
         <tr>
           <td>{{ i.title }}</td>
           <td class="muted">{{ i.media_type }}</td>
@@ -125,9 +126,7 @@
         </tr>
       {% endfor %}
     </table>
-    {% if u["items"] | length > 25 %}
-      <p class="muted">Showing 25 of {{ u["items"] | length }}.</p>
-    {% endif %}
+    </details>
     {% endif %}
   {% endfor %}
   {% else %}
@@ -135,7 +134,7 @@
   {% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Reminders">
   <h2>Reminder unsubscribes</h2>
   <p class="muted">Addresses here never receive forgotten-request reminders.
     Other emails are unaffected.</p>
@@ -146,7 +145,7 @@
       onclick="action('/action/forgotten-unsubscribe', {email: document.getElementById('unsub_email').value}, this)">Unsubscribe</button>
   </div>
   {% if optouts %}
-  <table class="data" style="margin-top:12px">
+  <table class="data" data-paged style="margin-top:12px">
     <tr><th>Email</th><th></th></tr>
     {% for e in optouts %}
       <tr><td>{{ e }}</td>
@@ -157,7 +156,7 @@
   {% else %}<p class="muted">No unsubscribed emails yet.</p>{% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Library">
   <h2>Library stats
     <span class="hint">derived from {{ n.history_or }} play history + {{ n.requests_or }} requests</span></h2>
   {% if not configured %}
@@ -174,7 +173,7 @@
 
 {% if configured %}
 
-<div class="card">
+<div class="card" data-tab="Library">
   <h2>Reclaimable space</h2>
   <div class="status-row">
     <div class="status-box"><div class="name">Forgotten</div>
@@ -190,7 +189,7 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="Requests">
   <h2>Request accountability
     <span class="hint">did the person who asked ever watch it?</span></h2>
   <div class="status-row">
@@ -209,7 +208,7 @@
   </div>
 
   {% if acct.users %}
-  <table class="data" style="margin-top:14px">
+  <table class="data" data-paged style="margin-top:14px">
     <tr><th>User</th><th>Requests</th><th>Watched</th><th>Not watched</th>
       <th>Pending</th><th>Rate</th></tr>
     {% for u in acct.users %}
@@ -229,10 +228,10 @@
   {% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Watching">
   <h2>Who watched the most <span class="hint">last {{ board.days }} days</span></h2>
   {% if board.users %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>User</th><th>Plays</th><th>Watch time</th><th>Transcodes</th></tr>
     {% for u in board.users %}
       <tr><td><strong>{{ u.user }}</strong></td><td>{{ u.plays }}</td>
@@ -245,20 +244,20 @@
   {% else %}<p class="muted">No plays recorded in this window.</p>{% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Watching">
   <h2>Most played titles <span class="hint">last {{ board.days }} days</span></h2>
   {% if board.titles %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>Title</th><th>Plays</th></tr>
     {% for t in board.titles %}<tr><td>{{ t.title }}</td><td>{{ t.plays }}</td></tr>{% endfor %}
   </table>
   {% else %}<p class="muted">Nothing played yet.</p>{% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Library">
   <h2>Library growth <span class="hint">items and size added per week</span></h2>
   {% if growth %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>Week of</th><th>Items added</th><th>Size</th></tr>
     {% for g in growth %}
       <tr><td>{{ g.label }}</td><td>{{ g.items }}</td><td>{{ g.size_human }}</td></tr>
@@ -267,10 +266,10 @@
   {% else %}<p class="muted">No growth data yet.</p>{% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Unwatched">
   <h2>Forgotten <span class="hint">no plays in {{ months }} months, biggest first</span></h2>
   {% if forgotten %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>Title</th><th>Library</th><th>Last played</th><th>Plays</th><th>Size</th></tr>
     {% for r in forgotten %}
       <tr><td><strong>{{ r.title }}</strong>{% if r.year %} <span class="muted">({{ r.year }})</span>{% endif %}</td>
@@ -286,10 +285,10 @@
   {% endif %}
 </div>
 
-<div class="card">
+<div class="card" data-tab="Unwatched">
   <h2>Never watched <span class="hint">zero plays since it was added</span></h2>
   {% if never %}
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>Title</th><th>Library</th><th>Added</th><th>Size</th></tr>
     {% for r in never %}
       <tr><td><strong>{{ r.title }}</strong>{% if r.year %} <span class="muted">({{ r.year }})</span>{% endif %}</td>
@@ -303,9 +302,9 @@
 {% endif %}
 
 {% if books.has_data %}
-<div class="card">
+<div class="card" data-tab="Library">
   <h2>Book libraries <span class="hint">Audiobookshelf · Kavita · Bindery</span></h2>
-  <table class="data">
+  <table class="data" data-paged>
     <tr><th>Source</th><th>Items</th><th>Detail</th></tr>
     {% for s in books.sources %}
       <tr><td><strong>{{ s.name }}</strong></td><td>{{ s.total }}</td>

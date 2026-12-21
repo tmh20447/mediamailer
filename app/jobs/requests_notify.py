@@ -15,13 +15,15 @@ from ..integrations.overseerr import Overseerr
 
 def _email_for(cfg: dict, email, username, source: str = "") -> str:
     """The address from the webhook, else whatever we know for that user name."""
-    if email:
+    if email and not cfg.get("merges"):
         return email
+    who = userdir.person(cfg, username, email)
+    if email:       # their address in the request app may not be the one they want email at
+        return who["email"] if who and who.get("merged") and who["email"] else email
     if not username:
         return ""
-    for u in userdir.get_users(cfg):
-        if u["username"].lower() == str(username).lower() and u["email"]:
-            return u["email"]
+    if who and who["email"]:
+        return who["email"]
     if source == "ombi":
         try:
             from ..integrations import registry

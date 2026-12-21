@@ -4,8 +4,9 @@
 <div class="page-head"><div><h1>Digests</h1><p>Scheduled newsletters of what's new on your server.</p></div></div>
   {% if saved %}<div class="flash">Digest saved. Scheduler updated.</div>{% endif %}
 
+  <nav data-tabs aria-label="Digest"></nav>
   {% for d in cfg.digests %}
-  <div class="card digest-card">
+  <div class="card digest-card" id="digest-{{ d.id }}" data-tab="{{ d.name }}{% if cfg.digests | selectattr('name', 'equalto', d.name) | list | length > 1 %} ({{ loop.index }}){% endif %}">
     <form method="post" action="/digests/save" id="dform-{{ d.id }}">
       <input type="hidden" name="id" value="{{ d.id }}">
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
@@ -82,7 +83,7 @@
     <button class="btn secondary" type="submit">+ Add another digest schedule</button>
   </form>
 
-  <div class="card" style="margin-top:18px;">
+  <div class="card" data-tab="Images" id="images">
     <h2>Newsletter images <span class="hint">embedded inside emails — logos, banners, promos (png/jpg/gif/webp, max 3 MB)</span></h2>
     <form method="post" action="/images/upload" enctype="multipart/form-data" class="actions" style="margin-bottom:14px;">
       <input type="hidden" name="back" value="/digests">

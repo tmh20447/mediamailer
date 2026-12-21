@@ -53,7 +53,7 @@ def _plays_by_rating_key(t: Tautulli) -> dict:
 
 def _people(cfg: dict) -> dict[str, list[str]]:
     """user name -> all of that person's names, when they differ between servers."""
-    if len(msrc.server_views(cfg)) == 1:
+    if len(msrc.server_views(cfg)) == 1 and not cfg.get("merges"):
         return {}
     return {n.lower(): [x.lower() for x in userdir.all_names(u)] for n, u in userdir.by_name(cfg).items()}
 
@@ -150,14 +150,15 @@ def due(cfg: dict) -> list[dict]:
 
     for row in db.reminders_pending(limit=2000):
         uname = row["username"]
-        if uname in used_users:
-            continue                              # one per user per run
+        u = users.get(uname)
+        who = userdir.all_names(u) if u else [uname]
+        if who[0] in used_users:
+            continue                              # one per person per run
         added = row["added_ts"] or row["requested_ts"] or 0
         if not added or (now - added) < min_age:
             continue                              # not old enough yet
-        if db.reminder_last_sent_for_user(uname) > now - stagger:
+        if max(db.reminder_last_sent_for_user(n) for n in who) > now - stagger:
             continue                              # nudged too recently
-        u = users.get(uname)
         email = (u or {}).get("email") or row["email"] or ""
         if not email or db.reminder_opted_out(email):
             continue
@@ -169,7 +170,7 @@ def due(cfg: dict) -> list[dict]:
             "media_type": row["media_type"], "added_ts": added,
             "friendly_name": (u or {}).get("friendly_name") or uname,
         })
-        used_users.add(uname)
+        used_users.add(who[0])
         if len(picked) >= max_per_run:
             break
     return picked
@@ -306,8 +307,9 @@ def per_user(cfg: dict, item_limit: int = 500) -> dict:
     totals = {"requests": 0, "watched": 0, "not_watched": 0,
               "pending": 0, "skipped": 0, "reminders": 0, "watched_after": 0}
 
+    who_is = userdir.one_name(cfg)
     for row in db.reminders_all(limit=20000):
-        uname = row["username"] or "Unknown"
+        uname = who_is(row["username"] or "Unknown")
         u = users.setdefault(uname, {
             "user": uname, "email": row["email"] or "",
             "requests": 0, "watched": 0, "not_watched": 0, "pending": 0,

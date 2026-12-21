@@ -20,25 +20,26 @@
   <div class="kpi"><div class="kv" id="k-free">–</div><div class="kl">Array free</div></div>
 </div>
 
-<div class="card"><h2>Now playing <span class="hint" id="h-activity"></span></h2><div id="p-activity" class="loading">Loading…</div></div>
+<nav data-tabs aria-label="Server section"></nav>
+<div class="card" data-tab="Now"><h2>Now playing <span class="hint" id="h-activity"></span></h2><div id="p-activity" class="loading">Loading…</div></div>
 
-<div class="card"><h2>Requests waiting on you <span class="hint" id="h-requests"></span>
+<div class="card" data-tab="Now"><h2>Requests waiting on you <span class="hint" id="h-requests"></span>
   <a class="hint" href="{{ seerr_url }}/requests" target="_blank" rel="noopener">open {{ n.requests_or }} ↗</a></h2>
   <div id="p-requests" class="loading">Loading…</div></div>
 
-<div class="two-col">
+<div class="two-col" data-tab="Releases and downloads">
   <div class="card"><h2>Coming up this week</h2><div id="p-upcoming" class="loading">Loading…</div></div>
   <div class="card"><h2>Downloads</h2><div id="p-downloads" class="loading">Loading…</div></div>
 </div>
 
-<div class="card"><h2>Recently added</h2><div id="p-recent" class="loading">Loading…</div></div>
+<div class="card" data-tab="Library"><h2>Recently added</h2><div id="p-recent" class="loading">Loading…</div></div>
 
-<div class="two-col">
+<div class="two-col" data-tab="Library">
   <div class="card"><h2>Libraries</h2><div id="p-libraries" class="loading">Loading…</div></div>
   <div class="card"><h2>Server storage</h2><div id="p-storage" class="loading">Loading…</div></div>
 </div>
 
-<div class="card"><h2>Who's been watching <span class="hint">from {{ n.history_or }}</span></h2><div id="p-users" class="loading">Loading…</div></div>
+<div class="card" data-tab="Watching"><h2>Who's been watching <span class="hint">from {{ n.history_or }}</span></h2><div id="p-users" class="loading">Loading…</div></div>
 
 <script>
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

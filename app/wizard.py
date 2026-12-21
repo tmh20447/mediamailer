@@ -218,6 +218,11 @@ ONE_SENDER = ("Send emails from one place. {apps} can email people too, so if Me
               "email notifications in {apps}. Leave the webhook on: MediaMailer needs it.")
 
 
+def app_groups() -> dict:
+    """App -> category, the same ones setup uses."""
+    return {**{o["id"]: o["group"] for o in _BY_ID["apps"]["options"]}, "ombi": "Requests"}
+
+
 def one_sender(cfg: dict) -> str:
     """The note for anyone with a request app connected, or ""."""
     from .names import names

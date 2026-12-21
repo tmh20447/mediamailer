@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="page-head"><div><h1>Logs</h1><p>Email history and app events.</p></div></div>
-  <div class="card">
+  <nav data-tabs aria-label="Log"></nav>
+  <div class="card" data-tab="Emails">
     <h2>Email history</h2>
     {% if emails %}
-    <table class="data">
+    <table class="data" data-paged>
       <tr><th>When</th><th>Type</th><th>To</th><th>Subject</th><th>Status</th><th>Detail</th></tr>
       {% for e in emails %}
       <tr>
@@ -18,10 +19,10 @@
     {% else %}<p class="muted">Nothing yet.</p>{% endif %}
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="App log">
     <h2>App log</h2>
     {% if logs %}
-    <table class="data">
+    <table class="data" data-paged>
       <tr><th>When</th><th>Level</th><th>Message</th></tr>
       {% for l in logs %}
       <tr><td class="muted">{{ l.ts | ts }}</td>

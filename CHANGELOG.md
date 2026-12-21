@@ -2,6 +2,21 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-20
+
+### Added
+- **Import people** from any connected service with its own accounts: Seerr apps, Ombi, Wizarr, Authentik, Organizr, Audiobookshelf, Kavita, Grimmory, Komga and RomM. You pick who to add, likely matches are suggested, and nobody gets a welcome email.
+- **Merge accounts** when one person has different user names or email addresses. Their plays and requests count together, and their email goes to the address you choose. You can separate them again.
+- Tables with many rows are split into pages and can be filtered.
+- How-to guide for importing and merging people.
+
+### Changed
+- **No more endless scrolling.** Settings is split into ten sections, and Connections shows the ones you use first, with the rest by category. Stats, Server, Digests, Logs, Help and What's new are split into tabs, and the setup step for other apps shows one category at a time. Links still open the right place, and saving brings you back to where you were.
+- The Users page has icons instead of opt-out checkboxes, and changes save on their own.
+
+### Fixed
+- Changing an opt-out no longer pins a person's current email address. It keeps following the service it came from.
+
 ## [1.8.0] - 2026-12-20
 
 ### Security

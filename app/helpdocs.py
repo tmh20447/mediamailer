@@ -54,7 +54,7 @@ def guide(cfg: dict) -> list[dict]:
          any(d.get("enabled") for d in cfg["digests"])),
         ("users", "Check your users",
          "The <a href='/users'>Users</a> page shows everyone MediaMailer knows and where their email address came from. "
-         "Type an address in to override it, or tick an opt-out for someone who doesn't want a certain email.",
+         "Type an address in to override it, or click an icon to stop a certain email for someone. <a href='/help#people'>Import people and merge accounts</a> there too.",
          False),
     ]
     return [{"id": i, "title": t, "html": h, "done": bool(d)} for i, t, h, d in steps]
@@ -153,6 +153,15 @@ location @goauthentik_proxy_signin {
          "<p>With email off, a Seerr app can't send its own password-reset emails. That only matters for people who sign in to it with a "
          "Seerr password instead of their media server account.</p>"
          "<p><strong>To keep a request app's own emails instead:</strong> leave request, issue and game emails off here, and use MediaMailer for the rest.</p>"),
+        ("people", "Import people and merge accounts",
+         "<p>Everyone on your media server is on the <a href='/users'>Users</a> page already. Other services can add people it doesn't know, "
+         "such as someone who only reads books.</p>"
+         "<ol><li>On <a href='/users'>Users</a>, press <strong>Import from</strong> the service. It has to be connected, and its key usually has to belong to an admin.</li>"
+         "<li>Tick who to bring in. If MediaMailer recognizes someone, it suggests <em>Same as</em> that person instead of adding them twice.</li></ol>"
+         "<p><strong>To merge two accounts</strong> that are one person, tick both and press <strong>Merge selected</strong>. Pick the main name and the address "
+         "that should get email. Their plays and requests then count together, and request emails go to that address even if they used another one. "
+         "Press <em>separate</em> next to the name to undo it.</p>"
+         "<p>Imported people never get a welcome email, but they do get anything you send to everyone, such as digests. The icons on the right turn each email off for one person.</p>"),
         ("several", "Use more than one of a service",
          "<p>Every service can be added more than once: a second Plex server, a 4K Sonarr, or SeerrNG and Ombi together.</p>"
          "<ol><li>Set up the main one in <a href='/settings'>Settings → Connections</a>.</li>"
