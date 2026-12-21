@@ -259,7 +259,7 @@ rest_command:
         </div>
         <div data-group="Requests" class="conn-card">
           <h3>{{ n.seerr }} <span class="hint">requests, user emails</span></h3>
-          <div class="row"><label for="overseerr_flavor">Which one do you run?</label><select id="overseerr_flavor" name="overseerr_flavor">{% for v, l in [('seerrng','SeerrNG'),('seerr','Seerr'),('overseerr','Overseerr'),('jellyseerr','Jellyseerr')] %}<option value="{{ v }}" {{ 'selected' if (cfg.overseerr.flavor or 'seerr') == v }}>{{ l }}</option>{% endfor %}</select></div>
+          <div class="row"><label for="overseerr_flavor">Name to show</label><select id="overseerr_flavor" name="overseerr_flavor">{% for v, l in [('seerrng','SeerrNG'),('seerr','Seerr'),('overseerr','Overseerr'),('jellyseerr','Jellyseerr')] %}<option value="{{ v }}" {{ 'selected' if (cfg.overseerr.flavor or 'seerr') == v }}>{{ l }}</option>{% endfor %}</select><p class="muted small" style="margin:4px 0 0">Seerr, SeerrNG, Overseerr and Jellyseerr all work here. This only changes what it's called.</p></div>
           <div class="row"><label>URL</label><input type="text" id="overseerr_url" name="overseerr_url" value="{{ cfg.overseerr.url }}" placeholder="http://192.168.1.10:5055"></div>
           <div class="row"><label>API key {{ '(saved)' if cfg.overseerr.api_key }}</label><input type="password" id="overseerr_api_key" name="overseerr_api_key" placeholder="{{ 'leave blank to keep' if cfg.overseerr.api_key else 'Settings → General' }}"></div>
           <div class="row"><label>Public address (for links in emails)</label><input type="text" name="overseerr_public_url" value="{{ cfg.overseerr.public_url }}" placeholder="https://requests.example.com"></div>

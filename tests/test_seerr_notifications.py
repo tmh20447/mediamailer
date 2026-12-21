@@ -156,3 +156,14 @@ def test_every_type_has_preview_and_translations(cfg, code, monkeypatch):
     s = next(x for x in emailmeta.REQUEST_STATUSES if x[0] == code)
     for text in (s[2], s[3]):
         assert set(i18n._T.get(text, {})) == {"es", "de", "fr"}, text
+
+
+@pytest.mark.parametrize("flavor", ["", "seerr", "seerrng", "overseerr", "jellyseerr"])
+def test_no_seerr_app_is_locked_out(flavor):
+    """The picked name never switches anything off."""
+    import copy
+    from app import config, instances, wizard
+    c = copy.deepcopy(config.DEFAULTS)
+    c["overseerr"].update(url="http://s", api_key="k", flavor=flavor)
+    assert instances.request_client(c).configured
+    assert {e["id"] for e in wizard.state(c)["emails"] if e["ok"]} >= {"requests", "issues", "games"}

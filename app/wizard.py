@@ -103,7 +103,7 @@ STEPS = [
                         _f("watch_history.api_key", "API key (optional)")]),
              _none("None", "skip stats and recaps", sets={"watch_history.provider": "none"})],
      }},
-    {"id": "requests", "title": "Requests", "lead": "Where do people ask for new titles?", "options": [
+    {"id": "requests", "title": "Requests", "lead": "Where do people ask for new titles? They all work, and you can connect more than one.", "options": [
         _seerr("seerrng", "SeerrNG", "movies, shows, music, books, games", "every event"),
         _seerr("seerr", "Seerr", "movies and shows", "every event"),
         _seerr("overseerr", "Overseerr", "movies and shows", "every event"),

@@ -2,6 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.9.1] - 2026-12-20
+
+### Changed
+- Clearer wording for request apps: Seerr, SeerrNG, Overseerr and Jellyseerr all work, together or alone, and the one you pick only changes the name shown.
+
 ## [1.9.0] - 2026-12-20
 
 ### Added
