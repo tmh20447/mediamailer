@@ -44,7 +44,7 @@ Every email type can be switched on or off, previewed and scheduled from the UI.
 
 ## Integrations
 
-Plex · Jellyfin · Emby · Silo · Tautulli · Jellystat · Playback Reporting · RomM · ROMarr(NG) · Questarr(NG) · Grimmory · Calibre · Calibre-Web · Komga · Lidarr · Navidrome · Maintainerr · Ombi · Authentik · Uptime Kuma · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · BookshelfNG and other Readarr-compatible book managers · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional image hosting) · Unraid
+Plex · Jellyfin · Emby · Silo · Tautulli · Jellystat · Playback Reporting · RomM · ROMarr(NG) · Questarr(NG) · Grimmory · Calibre · Calibre-Web · Komga · Lidarr · Navidrome · Maintainerr · Ombi · Authentik · Uptime Kuma · Overseerr / Jellyseerr / Seerr · Sonarr / Radarr · Audiobookshelf · Kavita · BookshelfNG and other Readarr-compatible book managers · Bindery · Shelfarr · Organizr · Wizarr · Apprise push (ntfy, Pushover, Discord, Telegram…) · Home Assistant (MQTT and REST API) · Cloudinary (optional: posters are attached to emails without it) · Unraid
 
 Only SMTP and a media server are required. On Plex, Tautulli is strongly recommended because watch history comes from it. On Jellyfin, Emby or Silo, digests, new-episode alerts and the Server page work directly, and watch history (stats, Wrapped recaps, inactivity, personal digests, "forgotten" reminders) comes from a Tautulli-like source:
 

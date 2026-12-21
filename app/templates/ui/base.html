@@ -39,6 +39,23 @@
   </main>
   </div>
 
+  {% if news %}{% import "_releases.html" as rel %}
+  <dialog id="news" class="news" aria-labelledby="news-title">
+    <header><h2 id="news-title">What's new in MediaMailer</h2>
+      <p>{% if news | length > 1 %}{{ news | length }} versions since you last looked.{% else %}MediaMailer was updated to {{ news[0].version }}.{% endif %}</p></header>
+    <div class="body doc" tabindex="0">{% for r in news %}<section>
+      <div class="rel-head"><h2>{{ r.version }}</h2>{% if r.date %}<time datetime="{{ r.date }}">{{ r.date }}</time>{% endif %}</div>
+      {{ rel.notes(r) }}</section>{% endfor %}</div>
+    <footer><a class="btn secondary" href="/changelog">All versions</a><button type="button" class="btn" id="news-ok" autofocus>Got it</button></footer>
+  </dialog>
+  <script>
+    (function () {
+      const d = document.getElementById('news');
+      d.addEventListener('close', () => fetch('/api/whats-new/seen', { method: 'POST' }));   // also covers Esc
+      document.getElementById('news-ok').onclick = () => d.close();
+      d.showModal();
+    })();
+  </script>{% endif %}
   <div id="toasts" class="toasts"></div>
   <script>
     function toast(ok, message, sticky) {

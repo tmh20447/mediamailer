@@ -213,19 +213,16 @@ def _picked(cfg: dict) -> dict:
     return out
 
 
-# SeerrNG already runs these, so an install normally has SeerrNG or these, not both.
-UNDER_SEERRNG = ("sonarr", "radarr", "lidarr", "bookshelf", "bindery", "shelfarr", "romarr", "questarr")
-OVERLAP = ("MediaMailer is designed to use either SeerrNG or the separate apps ({apps}), not both. "
-           "You can still set up both, but people may hear about the same title twice.")
+# Request apps can email people themselves, so only one system should be sending.
+ONE_SENDER = ("Send emails from one place. {apps} can email people too, so if MediaMailer sends them, turn off "
+              "email notifications in {apps}. Leave the webhook on: MediaMailer needs it.")
 
 
-def overlap(cfg: dict) -> str:
-    """The note for an install that has both, or ""."""
-    from .instances import extras
-    seerrng = (_picked(cfg)["requests"] == "seerrng" and cfg["overseerr"].get("url")) or extras(cfg, "requests", ["seerrng"])
-    have = [o["label"] for o in _BY_ID["apps"]["options"] if o["id"] in UNDER_SEERRNG
-            and (_get(cfg, o["fields"][0]["path"]) or extras(cfg, "app", [o["id"]]))]
-    return OVERLAP.format(apps=", ".join(have)) if seerrng and have else ""
+def one_sender(cfg: dict) -> str:
+    """The note for anyone with a request app connected, or ""."""
+    from .names import names
+    requests = names(cfg)["requests"].replace(" or ", " and ")
+    return ONE_SENDER.format(apps=requests) if requests else ""
 
 
 def _emails(cfg: dict) -> list[dict]:
@@ -274,7 +271,7 @@ def state(cfg: dict) -> dict:
                 else:
                     values[f["path"]] = "" if v in (None, "http://") else v
     from .instances import ui
-    return {"instances": ui(cfg), "overlap": {"apps": UNDER_SEERRNG, "text": OVERLAP}, "css": themes.css(cfg["app"].get("theme")), "steps": steps, "values": values, "saved": saved, "picked": _picked(cfg), "emails": _emails(cfg),
+    return {"instances": ui(cfg), "one_sender": ONE_SENDER, "css": themes.css(cfg["app"].get("theme")), "steps": steps, "values": values, "saved": saved, "picked": _picked(cfg), "emails": _emails(cfg),
             "server_name": cfg.get("server_name", ""), "admin_email": (cfg["admin"]["admin_emails"] or [""])[0]}
 
 

@@ -116,14 +116,14 @@
     st.options.filter(o => sel.includes(o.id)).forEach(o => out.push(details(o, st.multi)));
     return out;
   }
-  // SeerrNG or the separate apps: having both is allowed, with a note.
-  function overlapNote(st) {
-    const req = S.steps.find(s => s.id === 'requests'), apps = S.steps.find(s => s.id === 'apps');
-    const extra = kind => S.instances.items.filter(i => i.kind === kind).map(i => i.option);
-    if (!['requests', 'apps'].includes(st.id) || ![...picks(req), ...extra('requests')].includes('seerrng')) return null;
-    const have = new Set([...picks(apps), ...extra('app')]);
-    const names = apps.options.filter(o => S.overlap.apps.includes(o.id) && have.has(o.id)).map(o => o.label);
-    return names.length ? el('p', { class: 'overlap', role: 'note' }, S.overlap.text.replace('{apps}', names.join(', '))) : null;
+  // Request apps can send their own emails; people should only hear from one system.
+  function oneSender(st) {
+    if (!['requests', 'emails'].includes(st.id)) return null;
+    const req = S.steps.find(s => s.id === 'requests');
+    const names = [...new Set([...req.options.filter(o => o.id !== 'none' && picks(req).includes(o.id)).map(o => o.label),
+                               ...S.instances.items.filter(i => i.kind === 'requests').map(i => i.label)])];
+    return names.length ? el('p', { class: 'note-box', role: 'note' }, S.one_sender.replaceAll('{apps}', names.join(' and ')) + ' ',
+      el('a', { href: '/help#one-sender', target: '_blank' }, 'How to')) : null;
   }
   function more(st) {
     const kind = { server: 'server', requests: 'requests', apps: 'app' }[st.id];
@@ -186,7 +186,7 @@
         if (d.wizard) { S = d.wizard; document.getElementById('theme').textContent = S.css; typed = {}; chosen = {}; }
         marks[st.id] = d.skip ? 'skipped' : 'done'; go(cur + 1);
       } }, 'Save and continue')];
-    box.replaceChildren(el('h2', {}, st.title), el('p', { class: 'lead' }, st.lead), overlapNote(st) || '', ...body.filter(Boolean), res, more(st) || '',
+    box.replaceChildren(el('h2', {}, st.title), el('p', { class: 'lead' }, st.lead), oneSender(st) || '', ...body.filter(Boolean), res, more(st) || '',
       el('div', { class: 'foot' }, ...foot.filter(Boolean)));
   }
   const m = location.hash.match(/step-(\d+)/);

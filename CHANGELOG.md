@@ -14,7 +14,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - 4K requests show their quality in the email.
 - **Themes** for the app and for emails: OLED silver, OLED amber, and the colors of Seerr, SeerrNG, RomM, Tautulli, Plex, Silo, Emby and Jellyfin. Pick one during setup or in Settings.
 - **Help** page: a setup walkthrough that tracks what's done, and a searchable FAQ. Both are written for the services you've connected.
-- **What's new** page: every version and its notes.
+- **What's new** page: every version and its notes. After an update, a popup shows each person the notes for every version they missed, once.
 - `{media_app}` and `{request_app}` placeholders in the welcome and inactivity emails.
 - "None" as a media server, for sending only request, book, music or game emails.
 
@@ -24,8 +24,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   - Adding a server doesn't send welcome emails to the people already on it. Inactivity, welcome and reminder checks wait while a server isn't answering.
 - **ROMarr**, **Questarr**, **Calibre** and **Calibre-Web** connections, for new games and books in digests. The NG forks work too, and the book manager is now labeled BookshelfNG.
 - **Wizarr** can be connected through its API, so welcome emails use the address people joined with and go out right away.
-- A note when SeerrNG and the separate apps it covers are both set up. MediaMailer is designed for one or the other, but both work.
-- How-to guides on the Help page: two-factor sign-in, Authentik single sign-on (with a live check of each part), Wizarr, and using more than one of a service.
+- A reminder to send emails from one place: when a request app is connected, setup and Settings suggest turning off that app's own emails, with steps on the Help page.
+- How-to guides on the Help page: two-factor sign-in, Authentik single sign-on (with a live check of each part), Wizarr, sending from one place only, and using more than one of a service.
+
+- **Pictures without an extra account**: posters and covers are downloaded from your own apps, shrunk and attached to the email. Cloudinary is now optional.
+- Covers for books (Audiobookshelf, Kavita, Grimmory, Komga, Calibre, Calibre-Web, BookshelfNG) and Navidrome albums in digests.
 
 ### Changed
 - New first-run setup. Each step asks which service you use and only shows that service's fields; Plex and Tautulli are no longer assumed:
@@ -43,6 +46,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - The Overview page's connection list only shows services that fit your setup.
 
 ### Fixed
+- Digests work without a media server, for people who only want books, music or games.
 - Stopping a stream from the Server page works on Jellyfin and Emby.
 - The README said an Authentik user name had to match the admin account. It doesn't: anyone Authentik lets through is signed in, so limit who can open the app there.
 - The Stats page no longer crashes when Tautulli or another history source can't be reached.

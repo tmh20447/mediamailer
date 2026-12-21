@@ -1,16 +1,12 @@
 """Request-email posters: find the title's poster (Seerr webhook image, or a
-Seerr/TMDB lookup by tmdbId), re-host it on Cloudinary once, return the CDN URL.
-
-Cached in the poster table so each title is uploaded only once.  Falls back to
-the public TMDB URL when Cloudinary isn't configured or the upload fails —
-TMDB images are public and safe to put in email.
+Seerr/TMDB lookup by tmdbId). TMDB pictures are public, so they're linked, or
+re-hosted once when Cloudinary is set up. Others are attached: see artwork.py.
 """
 import hashlib
 
 import httpx
 
-from . import db
-from .integrations.cloudinary import Cloudinary
+from . import artwork, db
 
 TMDB_IMG = "https://image.tmdb.org/t/p/w500"
 
@@ -43,24 +39,32 @@ def details(cfg: dict, media_type: str, tmdb_id) -> dict:
 
 
 def cdn(cfg: dict, url: str, tag: str = "poster") -> str:
-    """Re-host a public image on Cloudinary (cached). Returns the best URL we have."""
-    if not url:
+    """The img src for a title's picture: linked if it's public, otherwise hosted or attached."""
+    if url and url.startswith("/"):
+        url = (cfg.get("overseerr", {}).get("url") or "").rstrip("/") + url
+    if not url.startswith("http"):
         return ""
+    public = artwork.is_public(url)
+    cl = artwork.cloudinary(cfg)
+    if public and not cl.configured:
+        return url
+    if not public:
+        return artwork.src(cfg, url, lambda: _download(url)) if tag == "poster" else ""
     key = f"req:{hashlib.sha1(url.encode()).hexdigest()[:20]}"
     hit = db.poster_get(key)
     if hit:
         return hit
-    c = cfg.get("cloudinary", {})
-    cl = Cloudinary(c.get("cloud_name", ""), c.get("api_key", ""), c.get("api_secret", ""))
-    if not cl.configured:
-        return url
     try:
-        r = httpx.get(url, timeout=20, follow_redirects=True)
-        r.raise_for_status()
-        out = cl.upload(r.content, f"mediamailer/requests/{tag}-{key[4:]}")
+        out = cl.upload(_download(url), f"mediamailer/requests/{tag}-{key[4:]}")
         if out:
             db.poster_set(key, out)
             return out
     except Exception as e:  # noqa: BLE001
         db.applog("warn", f"Request poster upload failed: {e}")
     return url
+
+
+def _download(url: str) -> bytes:
+    r = httpx.get(url, timeout=20, follow_redirects=True)
+    r.raise_for_status()
+    return r.content

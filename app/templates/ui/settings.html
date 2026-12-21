@@ -225,7 +225,7 @@ rest_command:
     </script>
 
     <div class="section-title">Connections</div>
-    {% if overlap %}<p class="overlap" role="note">{{ overlap }}</p>{% endif %}
+    {% if one_sender %}<p class="note-box" role="note">{{ one_sender }} <a href="/help#one-sender">How to</a></p>{% endif %}
     <div class="card">
       <div class="conn-grid">
         <div class="conn-card plex-only" {{ "hidden" if cfg.media_server.type != "plex" }}>
@@ -294,7 +294,7 @@ rest_command:
           <button type="button" class="btn secondary small" onclick="testConn('sonarr', {url:'sonarr_url', api_key:'sonarr_api_key'}, this)">Test</button>
         </div>
         <div class="conn-card">
-          <h3>Cloudinary <span class="hint">poster hosting</span></h3>
+          <h3>Cloudinary <span class="hint">optional: host pictures online instead of attaching them</span></h3>
           <div class="row"><label>Cloud name</label><input type="text" id="cloudinary_cloud_name" name="cloudinary_cloud_name" value="{{ cfg.cloudinary.cloud_name }}"></div>
           <div class="row"><label>API key {{ '(saved)' if cfg.cloudinary.api_key }}</label><input type="password" id="cloudinary_api_key" name="cloudinary_api_key" placeholder="{{ 'leave blank to keep' if cfg.cloudinary.api_key else 'Cloudinary API key' }}"></div>
           <div class="row"><label>API secret {{ '(saved)' if cfg.cloudinary.api_secret }}</label><input type="password" id="cloudinary_api_secret" name="cloudinary_api_secret" placeholder="{{ 'leave blank to keep' if cfg.cloudinary.api_secret else 'Tautulli → Image Hosting' }}"></div>

@@ -77,6 +77,8 @@ def ctx(request: Request, page: str, **extra):
     return {"request": request, "page": page, "cfg": config.load(), "version": __version__,
             "extra_apps": extra_apps,
             "current_user": auth.current_user(request),
+            # Popup after an update. Not on top of setup, or of the page that lists it all.
+            "news": [] if page in ("welcome", "changelog") else changelog.unseen(auth.current_user(request)),
             "current_role": auth.role_of(auth.current_user(request)), **extra}
 
 
@@ -174,14 +176,21 @@ def help_page(request: Request):
 
 @app.get("/changelog", response_class=HTMLResponse)
 def changelog_page(request: Request):
+    changelog.mark_seen(auth.current_user(request))
     return templates.TemplateResponse(request, "changelog.html", ctx(
         request, "changelog", releases=changelog.releases()))
+
+
+@app.post("/api/whats-new/seen")
+def whats_new_seen(request: Request):
+    changelog.mark_seen(auth.current_user(request))
+    return JSONResponse({"ok": True})
 
 
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, saved: int = 0):
     return templates.TemplateResponse(request, "settings.html", ctx(
-        request, "settings", instances=instances.ui(config.load()), overlap=wizard.overlap(config.load()), saved=saved, images=mailer.list_images(),
+        request, "settings", instances=instances.ui(config.load()), one_sender=wizard.one_sender(config.load()), saved=saved, images=mailer.list_images(),
         app_themes=themes.swatches(), email_themes=themes.swatches(emails=True),
         request_emails=[e for e in emailmeta.CATALOG if e["kind"] == "request"]))
 
@@ -262,7 +271,7 @@ async def images_delete(request: Request):
 
 @app.get("/media/{name}")
 def media(name: str):
-    path = os.path.join(mailer.IMAGES_DIR, os.path.basename(name))
+    path = mailer.image_path(name)
     if os.path.isfile(path):
         return FileResponse(path)
     return JSONResponse({"error": "not found"}, status_code=404)

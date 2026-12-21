@@ -118,7 +118,7 @@ location @goauthentik_proxy_signin {
          "<ol><li><strong>Authentik:</strong> create a Proxy provider in <em>Forward auth (single application)</em> mode. "
          "Set the external host to MediaMailer's public address. Create an application that uses it.</li>"
          "<li><strong>Limit who gets in:</strong> on that application, bind a policy that only lets your admin group through. Then add the application to your outpost. "
-         "<p class='overlap'>Don't skip this. Anyone Authentik lets through whose user name isn't a MediaMailer account is signed in as the <strong>owner</strong>.</p></li>"
+         "<p class='note-box'>Don't skip this. Anyone Authentik lets through whose user name isn't a MediaMailer account is signed in as the <strong>owner</strong>.</p></li>"
          "<li><strong>MediaMailer container:</strong> add <code>MM_PROXY_SECRET</code> with a long random value, and <code>MM_TRUSTED_PROXIES</code> with "
          "the address your proxy connects from. The status below shows that address when you open this page through the proxy. Restart the container.</li>"
          "<li><strong>Nginx Proxy Manager:</strong> open the proxy host and paste this under <em>Advanced</em>, with your own values:"
@@ -135,12 +135,18 @@ location @goauthentik_proxy_signin {
          "<code>json://&lt;mediamailer-address&gt;:8484/webhook/wizarr</code>. If you set a Wizarr secret in Settings, add <code>?-secret=&lt;your secret&gt;</code> to the end.</li>"
          "<li>Switch on the <a href='/emails'>welcome email</a>.</li></ol>"
          "<p>Without the API connection, the address has to come from your media server or request app, so the welcome can take up to half an hour.</p>"),
-        ("seerrng", "SeerrNG or separate apps?",
-         "<p>MediaMailer is designed for one or the other:</p>"
-         "<ul><li><strong>SeerrNG</strong> handles requests for movies, shows, music, books and games in one place. Connect it and your media server, and you're done.</li>"
-         "<li><strong>Separate apps</strong>: connect Sonarr, Radarr, Lidarr, BookshelfNG, ROMarr or Questarr yourself.</li></ul>"
-         "<p>You can set up both, and setup shows a note when you do. The downside is that people may hear about the same title twice. "
-         "The upside is that release calendars and download alerts only come from Sonarr and Radarr.</p>"),
+        ("one-sender", "Send emails from one place only",
+         "<p>SeerrNG, Seerr, Overseerr, Jellyseerr and Ombi can all email people on their own. If MediaMailer sends those emails too, "
+         "people get everything twice, in two different styles. Pick one system and turn the others off.</p>"
+         "<p><strong>To send from MediaMailer:</strong></p>"
+         "<ol><li>Turn on the emails you want on the <a href='/emails'>Emails</a> page.</li>"
+         "<li><strong>SeerrNG, Seerr, Overseerr or Jellyseerr:</strong> go to Settings → Notifications → Email, untick <em>Enable Agent</em> and save.</li>"
+         "<li><strong>Ombi:</strong> go to Settings → Notifications → Email and turn it off. Turn off its newsletter too if you send digests here.</li>"
+         "<li><strong>Tautulli:</strong> if you use its newsletters, turn those off as well.</li>"
+         "<li>Leave the <strong>webhook</strong> to MediaMailer on. That's how it hears about requests.</li></ol>"
+         "<p>With email off, a Seerr app can't send its own password-reset emails. That only matters for people who sign in to it with a "
+         "Seerr password instead of their media server account.</p>"
+         "<p><strong>To keep a request app's own emails instead:</strong> leave request, issue and game emails off here, and use MediaMailer for the rest.</p>"),
         ("several", "Use more than one of a service",
          "<p>Every service can be added more than once: a second Plex server, a 4K Sonarr, or SeerrNG and Ombi together.</p>"
          "<ol><li>Set up the main one in <a href='/settings'>Settings → Connections</a>.</li>"
@@ -166,6 +172,13 @@ def faq(cfg: dict) -> list[dict]:
          "<code>myaccount.google.com/apppasswords</code>. Port 587 goes with STARTTLS, and port 465 goes with SSL."),
         ("How do I see an email before my users do?",
          "Every email on the <a href='/emails'>Emails</a> page has a live preview and a <strong>Send test</strong> button that only goes to the address you type."),
+        ("Where do the pictures in emails come from?",
+         "From the apps you've connected. Movie, show and music posters come from your media server, book covers from your book app, album art from "
+         "Lidarr or Navidrome, and game covers from RomM or Questarr. Request emails use the poster from your request app. MediaMailer downloads "
+         "each one, shrinks it and attaches it to the email, so people see it without needing access to your server. ROMarr doesn't share covers, "
+         "so its games only have one if RomM knows them too."),
+        ("Do I need Cloudinary?",
+         "No. It's an optional free account that hosts the pictures online, which makes emails smaller. Set it up in Settings → Connections if you want it."),
         ("Can people choose what they get?",
          "Yes. Set MediaMailer's public URL in Settings → General and emails include a <em>Manage email preferences</em> link. "
          "It needs an address your users can open."),

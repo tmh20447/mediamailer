@@ -166,14 +166,15 @@ def test_webhooks_per_request_app(cfg, monkeypatch):
     assert c.post("/api/instances/delete", json={"id": s["id"]}, follow_redirects=False).status_code in (303, 307, 401)
 
 
-@pytest.mark.parametrize("flavor,app,expect", [("seerrng", True, True), ("seerr", True, False), ("seerrng", False, False)])
-def test_note_when_seerrng_and_separate_apps(cfg, flavor, app, expect):
-    cfg["overseerr"].update(url="http://s", api_key="k", flavor=flavor)
-    if app:
-        cfg["romarr"].update(url="http://r", api_key="k")
-    cfg["romm"].update(url="http://m", api_token="k")      # a library, not something SeerrNG replaces
-    note = wizard.overlap(cfg)
-    assert bool(note) is expect and ("ROMarr" in note) is expect and "RomM" not in note
+def test_one_sender_note_names_only_request_apps(cfg):
+    cfg["arr"].update(sonarr_url="http://s", sonarr_api_key="k")
+    cfg["romarr"].update(url="http://r", api_key="k")
+    assert wizard.one_sender(cfg) == ""     # these don't email anyone
+    cfg["overseerr"].update(url="http://s", api_key="k", flavor="seerrng")
+    note = wizard.one_sender(cfg)
+    assert "turn off email notifications in SeerrNG." in note and "Sonarr" not in note
+    add(cfg, "requests", "ombi", ombi__url="http://o", ombi__api_key="k")
+    assert "SeerrNG and Ombi" in wizard.one_sender(cfg)
 
 
 # ---------------------------------------------------------------- newer apps

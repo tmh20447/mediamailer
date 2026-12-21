@@ -1,13 +1,12 @@
 """Digest job: multiple schedules, designable sections, Tautulli stats import,
 Cloudinary-hosted posters, per-user preference links, newsletter archive."""
-import hashlib
 import os
 import time
+from functools import partial
 
 import httpx
 
-from .. import auth, db, mailer, media, userdir
-from ..integrations.cloudinary import Cloudinary
+from .. import artwork, auth, db, mailer, media, userdir
 from ..integrations.multi import image_request
 from ..integrations.shelfarr import Shelfarr
 from . import books
@@ -17,40 +16,20 @@ from ..integrations.tautulli import Tautulli
 NEWSLETTER_DIR = os.path.join(os.environ.get("CONFIG_DIR", "/config"), "newsletters")
 
 
-def poster_resolver(cfg: dict, t: Tautulli):
-    """Returns thumb -> public CDN URL via Cloudinary (cached).
-
-    SECURITY: never emits Tautulli proxy URLs — they embed the Tautulli API
-    key, which must not appear in emails. No Cloudinary = no posters.
-    """
-    c = cfg.get("cloudinary", {})
-    cl = Cloudinary(c.get("cloud_name", ""), c.get("api_key", ""), c.get("api_secret", ""))
-
-    if not cl.configured:
-        db.applog("warn", "Posters skipped: Cloudinary not configured (Settings → Connections). "
-                          "Tautulli URLs are never used in emails because they contain the API key.")
-        return lambda thumb: ""
-
+def poster_resolver(cfg: dict, t):
+    """thumb -> img src for artwork on the media server. See artwork.py."""
     def resolve(thumb: str) -> str:
         if not thumb:
             return ""
-        key = hashlib.sha1(thumb.encode()).hexdigest()[:20]
-        cached = db.poster_get("cl:" + key)
-        if cached:
-            return cached
-        try:
+
+        def fetch() -> bytes:
             url, headers = image_request(t, thumb)
             r = httpx.get(url, headers=headers, timeout=25)
             r.raise_for_status()
-            url = cl.upload(r.content, f"mediamailer/{key}")
-            if url:
-                db.poster_set("cl:" + key, url)
-                return url
-        except Exception as e:  # noqa: BLE001
-            db.applog("warn", f"Cloudinary poster upload failed: {e}")
-        return ""  # omit rather than leak a keyed LAN URL
-
+            return r.content
+        return artwork.src(cfg, thumb, fetch)
     return resolve
+
 
 TYPE_LABELS = {"movie": "Movies", "show": "TV Shows", "season": "TV Shows",
                "episode": "TV Shows", "artist": "Music", "album": "Music", "track": "Music"}
@@ -74,7 +53,7 @@ NUMBERLESS_STATS = {"top_movies", "top_tv", "top_music", "top_users", "top_platf
 
 def _recently_added_groups(t: Tautulli, d: dict, media: str, limit: int = 10,
                            poster=None) -> list[dict]:
-    poster = poster or t.image_url
+    poster = poster or (lambda thumb: "")
     lookback = d["lookback_days"] * 86400
     cutoff = time.time() - lookback
     exclude = {s.lower() for s in d.get("libraries_exclude", [])}
@@ -117,7 +96,7 @@ def _recently_added_groups(t: Tautulli, d: dict, media: str, limit: int = 10,
                 "title": title, "year": it.get("year"),
                 "subtitle": subtitle, "_count": 1,
                 "summary": (it.get("summary") or "")[:220],
-                "poster": poster(it.get("grandparent_thumb") or it.get("thumb", "")) if include_posters else None,
+                "poster": (it.get("grandparent_thumb") or it.get("thumb", "")) if include_posters else None,
             }
         else:
             key = (mtype, it.get("rating_key"))
@@ -128,7 +107,7 @@ def _recently_added_groups(t: Tautulli, d: dict, media: str, limit: int = 10,
                 "title": it.get("title"), "year": it.get("year"),
                 "subtitle": it.get("library_name"),
                 "summary": (it.get("summary") or "")[:220],
-                "poster": poster(it.get("thumb", "")) if include_posters else None,
+                "poster": it.get("thumb", "") if include_posters else None,
             }
         grouped.setdefault(label, {"title": label, "entries": []})["entries"].append(entry)
 
@@ -144,6 +123,8 @@ def _recently_added_groups(t: Tautulli, d: dict, media: str, limit: int = 10,
             g["more"] = g["total"] - limit
         else:
             g["more"] = 0
+        for entry in g["entries"]:      # after trimming: only fetch what the email shows
+            entry["poster"] = poster(entry["poster"]) if entry["poster"] else None
         out.append(g)
     return out
 
@@ -291,6 +272,9 @@ def _group(title: str, entries: list[dict], limit: int) -> list[dict]:
     if limit and total > limit:
         entries = entries[:limit]
         more = total - limit
+    for e in entries:
+        if callable(e.get("poster")):   # only fetch what the email shows
+            e["poster"] = e["poster"]()
     return [{"title": title, "entries": entries, "total": total, "more": more}]
 
 
@@ -315,10 +299,7 @@ def _library_book_groups(cfg: dict, d: dict, limit: int = 10) -> list[dict]:
             "year": None,
             "subtitle": " • ".join(bits) or "New book",
             "summary": "",
-            # No poster: book covers live on LAN-only URLs (and Audiobookshelf's
-            # need a token), so they would break in a remote inbox. Same reason
-            # the Tautulli poster proxy is never used here.
-            "poster": None,
+            "poster": partial(artwork.cover, cfg, r) if d.get("include_posters", True) else None,
         })
     return _group("Added to the library", entries, limit)
 
@@ -346,7 +327,7 @@ def _extra_groups(cfg: dict, d: dict, kind: str, limit: int = 10) -> list[dict]:
         rows.sort(key=lambda r: r["added"] or 0, reverse=True)
         entries = [{"title": r["title"], "year": r["year"] or None,
                     "subtitle": r["platform"] or "New game", "summary": r["summary"],
-                    "poster": r["cover"] if include_posters else None} for r in rows]
+                    "poster": partial(artwork.cover, cfg, r) if include_posters else None} for r in rows]
         return _group("Added to the game library", entries, limit) if entries else []
     if kind == "music":
         rows = []
@@ -365,7 +346,7 @@ def _extra_groups(cfg: dict, d: dict, kind: str, limit: int = 10) -> list[dict]:
             seen.add(k)
             entries.append({"title": r["title"], "year": r["year"] or None,
                             "subtitle": r["artist"] or "New album", "summary": "",
-                            "poster": r["cover"] if include_posters and r["cover"] else None})
+                            "poster": partial(artwork.cover, cfg, r) if include_posters else None})
         return _group("New albums", entries, limit) if entries else []
     if kind == "leaving_soon":
         c = registry.client(cfg, "maintainerr")
@@ -388,8 +369,6 @@ def _extra_groups(cfg: dict, d: dict, kind: str, limit: int = 10) -> list[dict]:
 
 def build_sections(cfg: dict, d: dict) -> list[dict]:
     src = media.source(cfg)
-    if not src.configured:
-        raise RuntimeError("No media source configured: set up Tautulli (Plex) or Jellyfin/Emby in Settings")
     t = msrc.history_source(cfg)
 
     poster = poster_resolver(cfg, src)
@@ -397,7 +376,7 @@ def build_sections(cfg: dict, d: dict) -> list[dict]:
     for s in d.get("sections", []):
         stype = s.get("type")
         title = s.get("title") or ""
-        if stype == "recently_added":
+        if stype == "recently_added" and src.configured:
             try:
                 limit = max(0, int(s.get("limit", 10)))
             except (TypeError, ValueError):
@@ -443,6 +422,8 @@ def build_sections(cfg: dict, d: dict) -> list[dict]:
             sections.append({"type": "custom", "title": title,
                              "html": s.get("html", ""),
                              "image": s.get("image", "")})
+    if not sections and not src.configured:
+        raise RuntimeError("Nothing to put in this digest: connect a media server, or a book, music or game app")
     return sections
 
 

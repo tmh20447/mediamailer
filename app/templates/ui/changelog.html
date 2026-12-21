@@ -1,13 +1,12 @@
 {% extends "base.html" %}
+{% import "_releases.html" as rel %}
 {% block content %}
 <div class="doc">
 <div class="page-head"><div><h1>What's new</h1><p>Every version and what changed. You're running {{ 'a development build' if version == 'dev' else 'v' ~ version }}.</p></div></div>
 <nav class="toc" aria-label="Versions">{% for r in releases %}<a href="#v{{ r.version }}">{{ r.version }}</a>{% endfor %}</nav>
 {% for r in releases %}
 <section class="card"><div class="rel-head"><h2 id="v{{ r.version }}">{{ r.version }}</h2>{% if r.version == version %}<span class="pill up">You're on this</span>{% endif %}{% if r.date %}<time datetime="{{ r.date }}">{{ r.date }}</time>{% endif %}</div>
-  {% for p in r.intro %}<p>{{ p }}</p>{% endfor %}
-  {% for g in r.groups %}{% if g.title %}<h3>{{ g.title }}</h3>{% endif %}
-  <ul>{% for i in g['items'] %}<li>{{ i.html }}{% if i.sub %}<ul>{% for s in i.sub %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>{% endfor %}
+  {{ rel.notes(r) }}
 </section>
 {% else %}<p class="muted">The version history isn't in this build. See <a href="https://github.com/tmh20447/mediamailer/releases" target="_blank" rel="noopener">GitHub releases</a>.</p>
 {% endfor %}

@@ -26,6 +26,7 @@ import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from xml.etree import ElementTree
 
 import httpx
@@ -73,6 +74,16 @@ class _Http:
         r.raise_for_status()
         return r.json() if r.content else {}
 
+    def _picture(self, path: str, **params) -> bytes:
+        r = httpx.get(f"{self.base}{path}", headers={**self._headers(), "Accept": "image/*"}, params=params,
+                      timeout=self.timeout, follow_redirects=True)
+        r.raise_for_status()
+        return r.content
+
+    def _art(self, key, path: str, **params) -> dict:
+        """Row fields for a cover only this app can hand over. See artwork.cover()."""
+        return {"cover_key": f"{self.base}:{key}", "cover_fetch": partial(self._picture, path, **params)}
+
     def ping(self) -> bool:
         try:
             self._ping()
@@ -103,6 +114,11 @@ class RomM(_Http):
     def _ping(self):
         self._get("/api/roms", limit=1)
 
+    @staticmethod
+    def _asset(path: str) -> str:
+        path = "/" + path.split("?")[0].lstrip("/")
+        return path if path.startswith("/assets/") else "/assets/romm/resources" + path
+
     def recently_added(self, days: int = 7, limit: int = 20) -> list[dict]:
         """Games added in the last ``days``: {title, platform, year, summary, cover, added}."""
         data = self._get("/api/roms", order_by="created_at", order_dir="desc",
@@ -127,7 +143,8 @@ class RomM(_Http):
                 "year": year, "summary": (r.get("summary") or "")[:400],
                 # url_cover is the metadata provider's public image, safe in email.
                 "cover": r.get("url_cover") if str(r.get("url_cover") or "").startswith("https://") else "",
-                "added": added,
+                "added": added, "source": "RomM",
+                **({} if r.get("url_cover") or not r.get("path_cover_large") else self._art(r.get("id"), self._asset(r["path_cover_large"]))),
             })
             if len(out) >= limit:
                 break
@@ -226,6 +243,9 @@ class Calibre(_Http):
     def _get(self, path: str, **params):
         return self._fetch(path, **params).json()
 
+    def _picture(self, path: str, **params) -> bytes:
+        return self._fetch(path, **params).content
+
     def _ping(self):
         self._get("/ajax/library-info")
 
@@ -243,8 +263,11 @@ class Calibre(_Http):
             series = b.get("series") or ""
             if series and b.get("series_index"):
                 series += f" #{b['series_index']:g}"
+            art = str(b.get("cover") or "")
+            art = art[art.find("/get/"):] if "/get/" in art else ""     # it may repeat a sub-path that's in the URL
             out.append({"title": b.get("title") or "Unknown title", "author": ", ".join(b.get("authors") or []),
-                        "extra": series, "cover_url": "", "source": "Calibre", "added": added})
+                        "extra": series, "cover_url": "", "source": "Calibre", "added": added,
+                        **(self._art(art, art) if art else {})})
         return out
 
 
@@ -260,9 +283,12 @@ class CalibreWeb(Calibre):
         for e in ElementTree.fromstring(self._fetch("/opds/new").content).iter(atom + "entry"):
             added = iso_epoch(e.findtext(atom + "updated"))
             if added >= cutoff:
+                art = next((x.get("href") for x in e.iter(atom + "link") if x.get("rel") == "http://opds-spec.org/image"), "") or ""
+                art = art[art.find("/opds/"):] if "/opds/" in art else ""    # it may repeat a sub-path that's in the URL
                 out.append({"title": e.findtext(atom + "title") or "Unknown title",
                             "author": ", ".join(a.text for a in e.iterfind(f"{atom}author/{atom}name") if a.text),
-                            "extra": "", "cover_url": "", "source": "Calibre-Web", "added": added})
+                            "extra": "", "cover_url": "", "source": "Calibre-Web", "added": added,
+                            **(self._art(art, art) if art else {})})
         return out[:limit]
 
 
@@ -348,6 +374,9 @@ class Grimmory(_Http):
             return r.json() if r.content else {}
         return {}
 
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self._token or self._login()}"}
+
     def _ping(self):
         self._login()
 
@@ -366,7 +395,8 @@ class Grimmory(_Http):
             out.append({"title": b.get("title") or "Unknown title",
                         "author": ", ".join(b.get("authors") or []),
                         "extra": series or (b.get("primaryFileType") or "").upper(),
-                        "cover_url": "", "source": "Grimmory", "added": added})
+                        "cover_url": "", "source": "Grimmory", "added": added,
+                        **(self._art(b["id"], f"/api/v1/media/book/{b['id']}/cover") if b.get("id") else {})})
         return out[:limit]
 
 
@@ -405,7 +435,8 @@ class Komga(_Http):
             out.append({"title": meta.get("title") or s.get("name") or "Unknown series",
                         "author": ", ".join(dict.fromkeys(authors)),
                         "extra": f"{n} book{'s' if n != 1 else ''}" if n else "",
-                        "cover_url": "", "source": "Komga", "added": added})
+                        "cover_url": "", "source": "Komga", "added": added,
+                        **(self._art(s["id"], f"/api/v1/series/{s['id']}/thumbnail") if s.get("id") else {})})
         return out[:limit]
 
 
@@ -467,12 +498,19 @@ class Navidrome(_Http):
     def configured(self) -> bool:
         return bool(self.base and self.username and self.password)
 
-    def _sub(self, method: str, **params):
+    def _call(self, method: str, **params):
         salt = secrets.token_hex(6)
         token = hashlib.md5((self.password + salt).encode()).hexdigest()  # noqa: S324 - Subsonic protocol
         q = dict(u=self.username, t=token, s=salt, v="1.16.1", c="MediaMailer", f="json", **params)
         r = httpx.get(f"{self.base}/rest/{method}", params=q, timeout=self.timeout)
         r.raise_for_status()
+        return r
+
+    def _cover(self, art_id: str) -> bytes:
+        return self._call("getCoverArt", id=art_id, size=360).content
+
+    def _sub(self, method: str, **params):
+        r = self._call(method, **params)
         body = (r.json() or {}).get("subsonic-response") or {}
         if body.get("status") != "ok":
             raise RuntimeError((body.get("error") or {}).get("message") or "Subsonic error")
@@ -491,8 +529,9 @@ class Navidrome(_Http):
                 continue
             out.append({"title": a.get("name") or a.get("album") or "Unknown album",
                         "artist": a.get("artist") or "", "year": a.get("year") or "",
-                        # Cover art needs a signed-in request, so it would break in email.
-                        "cover": "", "source": "Navidrome", "added": added})
+                        "cover": "", "source": "Navidrome", "added": added,
+                        **({"cover_key": f"{self.base}:{a['coverArt']}", "cover_fetch": partial(self._cover, a["coverArt"])}
+                           if a.get("coverArt") else {})})
         return out[:limit]
 
 

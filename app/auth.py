@@ -21,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from . import changelog
 from . import config as appconfig
 from .names import install as install_names
 
@@ -313,7 +314,7 @@ ARCHIVE_HOST_ALLOWED = ("/public/", "/static/", "/media/", "/webhook/")
 ARCHIVE_HOST_EXACT = {"/health", "/prefs"}
 
 
-VIEWER_ALLOWED_POSTS = {"/security/password", "/logout"}
+VIEWER_ALLOWED_POSTS = {"/api/whats-new/seen", "/security/password", "/logout"}
 OWNER_ONLY_PREFIXES = ("/security/2fa/",)
 SENSITIVE_GETS = ("/backup/export",)
 
@@ -412,6 +413,7 @@ async def setup_submit(request: Request):
     save_auth({"username": username, "pw_hash": pw_hash, "salt": salt,
                "totp_secret": None, "totp_enabled": False, "backup_codes": [],
                "created": time.time()})
+    changelog.mark_seen(username)      # a new install has nothing to catch up on
     resp = RedirectResponse("/welcome", status_code=303)
     set_session(resp, username)
     return resp
@@ -535,6 +537,7 @@ async def account_add(request: Request):
         auth.setdefault("accounts", []).append({"username": uname, "pw_hash": pw_hash, "salt": salt,
                                                 "role": role, "created": int(time.time())})
         save_auth(auth)
+        changelog.mark_seen(uname)
     return templates.TemplateResponse(request, "security.html", _security_ctx(
         request, auth, error=error, flash=None if error else f"Added {uname} ({role})."))
 

@@ -1,0 +1,3 @@
+{% macro notes(r) %}{% for p in r.intro %}<p>{{ p }}</p>{% endfor %}
+  {% for g in r.groups %}{% if g.title %}<h3>{{ g.title }}</h3>{% endif %}
+  <ul>{% for i in g['items'] %}<li>{{ i.html }}{% if i.sub %}<ul>{% for s in i.sub %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>{% endfor %}{% endmacro %}

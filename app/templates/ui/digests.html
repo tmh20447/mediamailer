@@ -38,7 +38,7 @@
         <div><label>Intro line</label><input type="text" name="intro" value="{{ d.intro }}"></div>
       </div>
       <label class="check"><input type="checkbox" name="personalize" {{ 'checked' if d.personalize }}> Personalize for each user: what they watch most comes first, plus “New from shows you watch” (uses {{ n.history_or }} history)</label>
-      <label class="check"><input type="checkbox" name="include_posters" {{ 'checked' if d.include_posters }}> Include posters (hosted on Cloudinary — set it up in Settings → Connections; without it posters are omitted for security)</label>
+      <label class="check"><input type="checkbox" name="include_posters" {{ 'checked' if d.include_posters }}> Include posters and covers</label>
       <div class="grid" style="margin-top:10px;">
         <div><label>Recipients</label>
           <select name="recipients_mode">

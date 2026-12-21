@@ -127,3 +127,28 @@ def test_help_follows_the_setup(cfg):
     text = str(helpdocs.guide(cfg)) + str(helpdocs.faq(cfg))
     assert "/webhook/ombi" in text and "Playback Reporting" in text and "Tautulli" not in text and "SeerrNG doesn't share" not in text
     assert [g["done"] for g in helpdocs.guide(cfg)][:3] == [True, True, True]
+
+
+def test_popup_after_an_update():
+    """Each person sees every version they missed, once; a new install sees nothing."""
+    import os
+    from fastapi.testclient import TestClient
+    from app import auth, changelog, db, main
+    if os.path.exists(auth.AUTH_PATH):
+        os.remove(auth.AUTH_PATH)
+    c = TestClient(main.app)
+    c.post("/setup", data={"username": "tester", "password": "long-enough-1", "confirm": "long-enough-1"})
+    rels = changelog.releases()
+    popup = lambda path="/": 'id="news"' in c.get(path).text  # noqa: E731
+    assert not popup()
+    db.poster_set("seen_version:tester", rels[2]["version"])
+    assert [r["version"] for r in changelog.unseen("tester")] == [r["version"] for r in rels[:2]]
+    assert "2 versions since you last looked" in c.get("/").text and not popup("/welcome")
+    assert popup(), "it stays until dismissed"
+    assert c.post("/api/whats-new/seen").json()["ok"] and not popup()
+    db.conn().execute("DELETE FROM poster_cache WHERE key LIKE 'seen_version:%'")
+    db.conn().commit()
+    assert [r["version"] for r in changelog.unseen("tester")] == [rels[0]["version"]]    # updated from before this existed
+    c.get("/changelog")
+    assert not popup()
+    os.remove(auth.AUTH_PATH)

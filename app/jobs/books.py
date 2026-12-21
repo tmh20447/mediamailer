@@ -5,6 +5,8 @@ recap and the admin report don't each have to know which app a title came from.
 Every source is optional. A source that isn't configured, or that errors,
 contributes nothing rather than breaking the caller.
 """
+import httpx
+
 from ..integrations import bindery as bindery_mod
 from ..integrations import bookshelf as bookshelf_mod
 from ..integrations import kavita as kavita_mod
@@ -75,10 +77,20 @@ def recently_added(cfg, days: int = 7, limit: int = 10) -> list[dict]:
     return rows[:limit]
 
 
+def _art(url: str, **request) -> dict:
+    """Row fields for a cover that needs a sign-in. See artwork.cover()."""
+    def fetch() -> bytes:
+        r = httpx.get(url, timeout=20, follow_redirects=True, **request)
+        r.raise_for_status()
+        return r.content
+    return {"cover_key": url, "cover_fetch": fetch} if url else {}
+
+
 def _recently_added(cfg, days: int, limit: int) -> list[dict]:
     """One set of sources.
 
-    Rows: {title, author, extra, cover_url, source, added}
+    Rows: {title, author, extra, cover_url, source, added}, plus cover_key and
+    cover_fetch when only the app itself can hand over the cover.
     """
     rows = []
     cs = clients(cfg)
@@ -96,8 +108,9 @@ def _recently_added(cfg, days: int, limit: int) -> list[dict]:
                 ) if x)
                 rows.append({
                     "title": item_title(item), "author": item_author(item),
-                    "extra": extra, "cover_url": item_cover_url(base, item),
+                    "extra": extra, "cover_url": "",
                     "source": "Audiobookshelf", "added": added_epoch(item),
+                    **_art(item_cover_url(base, item), headers={"Authorization": f"Bearer {a.api_token}"}),
                 })
         except Exception:
             pass
@@ -110,7 +123,8 @@ def _recently_added(cfg, days: int, limit: int) -> list[dict]:
                 rows.append({
                     "title": kavita_mod.series_title(s), "author": "",
                     "extra": kavita_mod.series_library(s),
-                    "cover_url": kavita_mod.series_cover_url(base, s),
+                    "cover_url": "",
+                    **_art(kavita_mod.series_cover_url(base, s), params={"seriesId": s.get("id"), "apiKey": k.api_key}),
                     "source": "Kavita", "added": kavita_mod.added_epoch(s),
                 })
         except Exception:

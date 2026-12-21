@@ -4,6 +4,8 @@ import re
 
 from markupsafe import Markup, escape
 
+from . import db
+
 PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "CHANGELOG.md")
 
 
@@ -44,3 +46,26 @@ def releases(path: str = PATH) -> list[dict]:
         elif not rel["groups"]:
             rel["intro"].append(inline(line.strip()))
     return out
+
+
+def _key(username: str) -> str:
+    return f"seen_version:{username.lower()}"
+
+
+def mark_seen(username: str) -> None:
+    """This person is up to date with the newest version's notes."""
+    rels = releases()
+    if username and rels:
+        db.poster_set(_key(username), rels[0]["version"])
+
+
+def unseen(username: str | None) -> list[dict]:
+    """Every version newer than the one this person last saw notes for, newest
+    first. Just the newest if there's no record, as when updating to the first
+    version that keeps one."""
+    rels = releases()
+    if not username or not rels:
+        return []
+    seen = db.poster_get(_key(username))
+    versions = [r["version"] for r in rels]
+    return rels[:versions.index(seen)] if seen in versions else rels[:1]

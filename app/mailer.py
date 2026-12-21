@@ -1,7 +1,7 @@
 """SMTP mailer with Jinja2 HTML templates and inline (CID) image embedding.
 
 Any `src="cid:<filename>"` reference in the rendered HTML is attached inline
-from /config/images, so logos and newsletter images display everywhere —
+from /config/images or /config/artwork, so logos and newsletter images display everywhere —
 no public hosting needed.
 """
 import os
@@ -146,7 +146,7 @@ def resolve_inline_images(cfg: dict, html: str) -> str:
     if not cl.configured:
         return html
     for cid in sorted(set(_CID_RE.findall(html))):
-        path = os.path.join(IMAGES_DIR, os.path.basename(cid))
+        path = image_path(cid)
         if not os.path.isfile(path):
             continue
         try:
@@ -247,7 +247,7 @@ def send(cfg: dict, kind: str, to: str, subject: str, html: str,
     msg.attach(alt)
 
     for cid in sorted(set(_CID_RE.findall(html))):
-        path = os.path.join(IMAGES_DIR, os.path.basename(cid))
+        path = image_path(cid)
         if not os.path.isfile(path):
             continue
         try:
@@ -317,6 +317,13 @@ def flush_outbox(cfg: dict, force: bool = False) -> int:
         db.outbox_delete(r["id"] for r in items)
         sent += 1 if ok else 0
     return sent
+
+
+def image_path(name: str) -> str:
+    """Uploaded images and downloaded artwork, by the name used in cid: links."""
+    from .artwork import ART_DIR
+    name = os.path.basename(name)
+    return os.path.join(ART_DIR if name.startswith("art-") else IMAGES_DIR, name)
 
 
 def list_images() -> list[str]:
