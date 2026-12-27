@@ -241,8 +241,17 @@ def send(cfg: dict, kind: str, to: str, subject: str, html: str,
     msg["Subject"] = subject
     msg["From"] = formataddr((smtp["from_name"] or "Media Server", smtp["from_email"]))
     msg["To"] = to
+    # One-click unsubscribe (RFC 2369 + RFC 8058) for any email carrying a
+    # per-user preferences link. Improves inbox placement for bulk senders.
+    _pref = re.search(r'https?://[^\s"\'<>]+/prefs\?t=[^\s"\'<>]+', html)
+    if _pref:
+        _unsub = _pref.group(0).replace("&amp;", "&")
+        _mailto = f'mailto:{smtp["from_email"]}?subject=unsubscribe'
+        msg["List-Unsubscribe"] = f"<{_mailto}>, <{_unsub}>"
+        msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     alt = MIMEMultipart("alternative")
-    alt.attach(MIMEText("This email requires an HTML-capable client.", "plain"))
+    text_body = push.to_text(html, 100000) or "View this email in an HTML-capable mail client."
+    alt.attach(MIMEText(text_body, "plain"))
     alt.attach(MIMEText(html, "html"))
     msg.attach(alt)
 

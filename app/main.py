@@ -12,8 +12,8 @@ from datetime import datetime
 
 from fastapi.concurrency import run_in_threadpool
 from fastapi import FastAPI, Request, UploadFile
-from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Response,
-                               RedirectResponse)
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
+                               PlainTextResponse, RedirectResponse, Response)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -391,12 +391,18 @@ def prefs_page(request: Request, t: str = ""):
 @app.post("/prefs", response_class=HTMLResponse)
 async def prefs_save(request: Request):
     form = await request.form()
-    t = str(form.get("t", ""))
+    t = str(form.get("t") or request.query_params.get("t") or "")
     username = auth.prefs_username(t)
     if not username:
         return HTMLResponse("<pre>This preferences link is invalid or expired.</pre>", status_code=403)
     cfg = config.load()
     ov = cfg["user_overrides"].setdefault(username, {})
+    # RFC 8058 one-click unsubscribe: the mail client POSTs List-Unsubscribe=One-Click.
+    if str(form.get("List-Unsubscribe", "")).lower() == "one-click":
+        ov["digest_optout"] = ov["calendar_optout"] = ov["inactivity_optout"] = True
+        config.save(cfg)
+        db.applog("info", f"{username} unsubscribed via one-click List-Unsubscribe")
+        return PlainTextResponse("Unsubscribed. Re-enable anytime from your preferences link.")
     ov["digest_optout"] = form.get("digest_optout") == "on"
     ov["calendar_optout"] = form.get("calendar_optout") == "on"
     ov["inactivity_optout"] = form.get("inactivity_optout") == "on"
