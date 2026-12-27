@@ -140,6 +140,27 @@ def recent_emails(limit: int = 200):
     ).fetchall()
 
 
+def metrics() -> dict:
+    """Aggregate counters for the /metrics (Prometheus) endpoint."""
+    c = conn()
+    scalar = lambda q: c.execute(q).fetchone()[0]
+    emails = c.execute(
+        "SELECT kind, status, COUNT(*) AS n FROM email_log GROUP BY kind, status"
+    ).fetchall()
+    services = c.execute("SELECT service, is_up FROM health_state").fetchall()
+    return {
+        "emails": [(r["kind"], r["status"], r["n"]) for r in emails],
+        "outbox_pending": scalar("SELECT COUNT(*) FROM outbox"),
+        "bounced_addresses": scalar("SELECT COUNT(*) FROM bounces"),
+        "known_users": scalar("SELECT COUNT(*) FROM known_users"),
+        "follows": scalar("SELECT COUNT(*) FROM follows"),
+        "reminders_pending": scalar(
+            "SELECT COUNT(*) FROM reminders WHERE sent_ts IS NULL AND skipped=0"
+        ),
+        "services": [(r["service"], int(r["is_up"])) for r in services],
+    }
+
+
 def applog(level: str, message: str):
     c = conn()
     c.execute("INSERT INTO app_log (ts, level, message) VALUES (?,?,?)",

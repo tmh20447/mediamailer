@@ -1773,3 +1773,47 @@ async def ombi_webhook(request: Request, inst: str = ""):
 @app.get("/health")
 def healthcheck():
     return {"status": "ok", "version": __version__}
+
+
+@app.get("/metrics")
+def metrics():
+    """Prometheus text-format metrics. Public (like /health) for LAN scraping
+    by Home Assistant / Grafana. Exposes aggregate counters only — no
+    recipient addresses or message content."""
+    def esc(v: str) -> str:
+        return v.replace("\\", "\\\\").replace('"', '\\"')
+
+    m = db.metrics()
+    out: list[str] = []
+    out.append("# HELP mediamailer_info Build info.")
+    out.append("# TYPE mediamailer_info gauge")
+    out.append(f'mediamailer_info{{version="{esc(__version__)}"}} 1')
+
+    out.append("# HELP mediamailer_emails_total Emails logged by kind and status.")
+    out.append("# TYPE mediamailer_emails_total counter")
+    for kind, status, n in m["emails"]:
+        out.append(
+            f'mediamailer_emails_total{{kind="{esc(kind)}",status="{esc(status)}"}} {n}'
+        )
+
+    gauges = [
+        ("mediamailer_outbox_pending", "Queued emails awaiting send.", m["outbox_pending"]),
+        ("mediamailer_bounced_addresses", "Addresses on the bounce suppression list.", m["bounced_addresses"]),
+        ("mediamailer_known_users", "Plex users MediaMailer has seen.", m["known_users"]),
+        ("mediamailer_follows", "Active show-follow subscriptions.", m["follows"]),
+        ("mediamailer_reminders_pending", "Unsent, non-skipped watch reminders.", m["reminders_pending"]),
+    ]
+    for name, help_, val in gauges:
+        out.append(f"# HELP {name} {help_}")
+        out.append(f"# TYPE {name} gauge")
+        out.append(f"{name} {val}")
+
+    out.append("# HELP mediamailer_service_up Monitored service up (1) or down (0).")
+    out.append("# TYPE mediamailer_service_up gauge")
+    for service, is_up in m["services"]:
+        out.append(f'mediamailer_service_up{{service="{esc(service)}"}} {is_up}')
+
+    return PlainTextResponse(
+        "\n".join(out) + "\n",
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
