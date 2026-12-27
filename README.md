@@ -182,6 +182,14 @@ Releases are listed on the [Releases page](https://github.com/tmh20447/mediamail
 
 The running version is shown next to the logo in the web UI and at `/health`.
 
+### Metrics
+
+`/metrics` exposes Prometheus-format counters (aggregate only — no recipient
+addresses or message content), so you can scrape MediaMailer from Home Assistant
+or Grafana. Like `/health`, it's unauthenticated for LAN scraping — keep the port
+on your LAN. It reports emails sent/errored by kind, outbox depth, bounce-list
+size, known users, follows, pending reminders, and monitored-service up/down.
+
 ## Coming from PlexMailer
 
 MediaMailer is the same app, renamed. Point the container at your existing appdata folder and everything carries over. The old `PM_PROXY_SECRET` / `PM_TRUSTED_PROXIES` variables and the `X-PlexMailer-Proxy` header still work.

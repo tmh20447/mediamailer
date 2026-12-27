@@ -296,7 +296,7 @@ def set_session(response, username: str) -> None:
 
 # ---------- middleware ----------
 
-PUBLIC_PATHS = {"/health", "/login", "/login/2fa", "/setup", "/logout", "/prefs"}
+PUBLIC_PATHS = {"/health", "/metrics", "/login", "/login/2fa", "/setup", "/logout", "/prefs"}
 PUBLIC_PREFIXES = ("/static/", "/webhook/", "/public/", "/media/", "/api/v1/")
 FRAMEABLE_PREFIXES = ("/public/",)
 
