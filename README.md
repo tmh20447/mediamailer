@@ -6,6 +6,8 @@ Email newsletters and notifications for your Plex, Jellyfin or Emby server and t
 
 > MediaMailer is an independent project and is not affiliated with or endorsed by Plex Inc.
 
+> **About this project.** MediaMailer is "vibe coded" — AI-guided from start to finish. I don't take credit for the code; I just got tired of running six separate containers to do all of this, so I had an AI build it into one. Use it, fork it, improve it — issues and PRs welcome.
+
 ## Screenshots
 
 <p align="center"><img src="docs/screenshots/overview.png" width="860" alt="Overview: next scheduled email, outbox, delivery log and what needs attention"></p>
