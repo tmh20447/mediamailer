@@ -93,11 +93,19 @@ def _admin_copies(cfg: dict) -> list[str]:
     return list(cfg["admin"]["admin_emails"]) if cfg["requests"].get("admin_copies", True) else []
 
 
+def _public_image(url) -> str:
+    """The webhook's own image, only if it's a public https address. Fetching
+    whatever URL a webhook names would let a sender pull pictures off the LAN."""
+    from ..artwork import is_public
+    url = str(url or "")
+    return url if is_public(url) else ""
+
+
 def _artwork(cfg: dict, payload: dict) -> tuple[dict, str, object]:
     m = payload.get("media") or {}
     mtype, tmdb = m.get("media_type") or "movie", m.get("tmdbId")
     info = posters.details(cfg, mtype, tmdb) if tmdb and mtype in ("movie", "tv") else {}
-    return ({"poster": posters.cdn(cfg, payload.get("image") or info.get("poster", ""), "poster"),
+    return ({"poster": posters.cdn(cfg, _public_image(payload.get("image")) or info.get("poster", ""), "poster"),
              "backdrop": posters.cdn(cfg, info.get("backdrop", ""), "backdrop"),
              "year": info.get("year", "")}, mtype, tmdb)
 

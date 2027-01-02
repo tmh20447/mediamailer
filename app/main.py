@@ -1584,10 +1584,21 @@ async def unflag_user(request: Request):
 # ---------- Overseerr webhook ----------
 
 def _is_private(request: Request) -> bool:
+    """From the local network. A request forwarded by a reverse proxy could
+    come from anywhere, so it only counts if the proxy says the client is
+    private too (the last X-Forwarded-For hop, which the proxy added)."""
     try:
         ip = ipaddress.ip_address(request.client.host if request.client else "")
     except ValueError:
         return False
+    if (request.headers.get("x-forwarded-for") or request.headers.get("forwarded")) \
+            and not auth.via_proxy(request):
+        return False   # forwarded by something we don't trust: origin unknown
+    if auth.via_proxy(request) and request.headers.get("x-forwarded-for"):
+        try:
+            ip = ipaddress.ip_address(auth.client_ip(request))
+        except ValueError:
+            return False
     return ip.is_private or ip.is_loopback
 
 
@@ -1685,7 +1696,8 @@ async def wizarr_webhook(request: Request):
         if wz.configured:
             try:
                 people = await run_in_threadpool(wz.users)
-                email = next((u["email"] for u in people if u["username"].lower() == str(username).lower()), "")
+                email = next((u.get("email") or "" for u in people
+                              if str(u.get("username") or "").lower() == str(username).lower()), "")
             except Exception as e:  # noqa: BLE001
                 db.applog("warn", f"Wizarr didn't return its users: {e}")
     if not email:
@@ -1734,8 +1746,10 @@ async def overseerr_webhook(request: Request, inst: str = ""):
                                       "from outside your network"}, status_code=401)
     try:
         payload = await request.json()
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JSONResponse({"error": "invalid JSON"}, status_code=400)
+    if not isinstance(payload, dict):
+        return JSONResponse({"error": "invalid payload"}, status_code=400)
     db.kv_touch("webhook:overseerr")
     requests_notify.forward(cfg, payload)
     result = requests_notify.handle_webhook(cfg, payload)
@@ -1762,7 +1776,7 @@ async def ombi_webhook(request: Request, inst: str = ""):
                             status_code=401)
     try:
         payload = await request.json()
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JSONResponse({"error": "invalid JSON"}, status_code=400)
     if not isinstance(payload, dict):
         return JSONResponse({"error": "invalid payload"}, status_code=400)

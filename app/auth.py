@@ -44,7 +44,12 @@ install_names(templates)
 
 # ---------- storage ----------
 
-def signer() -> TimestampSigner:
+def signer(purpose: str | None = None) -> TimestampSigner:
+    # Session and prefs tokens keep the default salt so existing sign-ins and
+    # emailed prefs links stay valid. Other token types get their own salt, so
+    # one can never be replayed as another (e.g. a pending-2FA token as a session).
+    if purpose:
+        return TimestampSigner(appconfig.get_secret(), salt=f"mediamailer-{purpose}")
     return TimestampSigner(appconfig.get_secret())
 
 
@@ -163,6 +168,9 @@ def use_backup_code(auth: dict, code: str) -> bool:
 
 def too_many_failures(ip: str) -> bool:
     now = time.time()
+    if len(_failed) > 1000:  # forget addresses that stopped trying
+        for k in [k for k, v in _failed.items() if not v or now - v[-1] >= 300]:
+            _failed.pop(k, None)
     attempts = [t for t in _failed.get(ip, []) if now - t < 300]
     _failed[ip] = attempts
     return len(attempts) >= 5
@@ -174,11 +182,11 @@ def record_failure(ip: str) -> None:
 
 # ---------- session helpers ----------
 
-def _unsign(value: str | None, max_age: int) -> str | None:
+def _unsign(value: str | None, max_age: int, purpose: str | None = None) -> str | None:
     if not value:
         return None
     try:
-        return signer().unsign(value, max_age=max_age).decode()
+        return signer(purpose).unsign(value, max_age=max_age).decode()
     except (BadSignature, SignatureExpired):
         return None
 
@@ -240,6 +248,29 @@ for _n in (os.environ.get("MM_TRUSTED_PROXIES") or os.environ.get("PM_TRUSTED_PR
             _TRUSTED_NETS.append(ipaddress.ip_network(_n, strict=False))
         except ValueError:
             pass
+
+def via_proxy(request: Request) -> bool:
+    """True when the request reached us through a trusted reverse proxy."""
+    try:
+        host = ipaddress.ip_address(request.client.host if request.client else "")
+    except ValueError:
+        return False
+    return any(host in n for n in _TRUSTED_NETS)
+
+
+def client_ip(request: Request) -> str:
+    """The real client address: behind a trusted proxy, the last
+    X-Forwarded-For hop (the one the proxy added), else the peer address."""
+    host = request.client.host if request.client else "?"
+    if via_proxy(request):
+        xff = request.headers.get("x-forwarded-for", "")
+        last = xff.split(",")[-1].strip() if xff else ""
+        try:
+            return str(ipaddress.ip_address(last))
+        except ValueError:
+            pass
+    return host
+
 
 def _from_proxy(request: Request) -> dict:
     """What this request says about single sign-on, and whether to believe it."""
@@ -332,7 +363,8 @@ ARCHIVE_HOST_EXACT = {"/health", "/prefs"}
 
 
 VIEWER_ALLOWED_POSTS = {"/api/whats-new/seen", "/security/password", "/logout"}
-OWNER_ONLY_PREFIXES = ("/security/2fa/", "/security/sso")
+# Backups hold every account's password hash, and a restore can replace the owner.
+OWNER_ONLY_PREFIXES = ("/security/2fa/", "/security/sso", "/backup/")
 SENSITIVE_GETS = ("/backup/export",)
 
 
@@ -448,7 +480,7 @@ def login_page(request: Request):
 
 @router.post("/login")
 async def login_submit(request: Request):
-    ip = request.client.host if request.client else "?"
+    ip = client_ip(request)
     if too_many_failures(ip):
         return templates.TemplateResponse(request, "login.html", {
             "request": request, "page": "login", "stage": "password",
@@ -466,7 +498,7 @@ async def login_submit(request: Request):
             "error": "Invalid username or password."})
     if acc is auth and auth.get("totp_enabled"):
         resp = RedirectResponse("/login/2fa", status_code=303)
-        token = signer().sign(username.encode()).decode()
+        token = signer("2fa-pending").sign(username.encode()).decode()
         resp.set_cookie(PENDING_COOKIE, token, max_age=PENDING_MAX_AGE,
                         httponly=True, samesite="lax")
         return resp
@@ -477,15 +509,15 @@ async def login_submit(request: Request):
 
 @router.get("/login/2fa", response_class=HTMLResponse)
 def twofa_page(request: Request):
-    if not _unsign(request.cookies.get(PENDING_COOKIE), PENDING_MAX_AGE):
+    if not _unsign(request.cookies.get(PENDING_COOKIE), PENDING_MAX_AGE, "2fa-pending"):
         return RedirectResponse("/login", status_code=303)
     return templates.TemplateResponse(request, "login.html", {"request": request, "page": "login", "error": None, "stage": "2fa"})
 
 
 @router.post("/login/2fa")
 async def twofa_submit(request: Request):
-    ip = request.client.host if request.client else "?"
-    username = _unsign(request.cookies.get(PENDING_COOKIE), PENDING_MAX_AGE)
+    ip = client_ip(request)
+    username = _unsign(request.cookies.get(PENDING_COOKIE), PENDING_MAX_AGE, "2fa-pending")
     if not username:
         return RedirectResponse("/login", status_code=303)
     if too_many_failures(ip):
