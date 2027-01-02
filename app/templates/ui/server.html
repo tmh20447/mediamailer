@@ -94,7 +94,7 @@ const R = {
           <div class="muted small">${r.type === 'movie' ? 'Movie' : 'Series'}${r.seasons ? ' · ' + esc(r.seasons) : ''} · by ${esc(r.by)} · ${ago(Date.parse(r.created)/1000)}</div>
           ${actions ? `<div class="actions" style="margin-top:8px">
             <button class="btn small" onclick="action('/action/request/${r.id}/approve', null, this).then(()=>panel('requests'))">Approve</button>
-            <button class="btn secondary small" onclick="if(confirm('Decline ${esc(r.title).replace(/'/g, '')}?')) action('/action/request/${r.id}/decline', null, this).then(()=>panel('requests'))">Decline</button></div>`
+            <button class="btn secondary small" data-title="${esc(r.title)}" onclick="if(confirm('Decline ' + this.dataset.title + '?')) action('/action/request/${r.id}/decline', null, this).then(()=>panel('requests'))">Decline</button></div>`
             : `<div class="small"><span class="pill ${r.media_status === 'available' ? 'up' : r.status === 'declined' || r.status === 'failed' ? 'down' : 'na'}">${esc(r.media_status === 'available' ? 'available' : r.status)}</span></div>`}
         </div>
       </div>`;

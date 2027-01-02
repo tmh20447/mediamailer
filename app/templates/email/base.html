@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ lang or 'en' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="supported-color-schemes" content="dark">
 <style>
-  @media only screen and (max-width:620px) { .pm-main { width:100% !important; } .pm-pad { padding:20px 16px !important; } }
+  @media only screen and (max-width:620px) { .pm-main { width:100% !important; } .pm-pad { padding:20px 16px !important; }
+    .pm-col { display:block !important; width:100% !important; padding-right:0 !important; } }
   u + .body .gm-s { background:#000; mix-blend-mode:screen; display:inline; }
   u + .body .gm-d { background:#000; mix-blend-mode:difference; display:inline; }
   u + .body .gm-b, u + .body .gm-b > .gm-d { display:block; }

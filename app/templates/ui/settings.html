@@ -597,7 +597,7 @@ rest_command:
         <div><label>Logo</label><p class="muted small" style="margin:6px 0 0">Set in <a href="#branding">Branding</a>.</p></div>
       </div>
       {% if cfg.email_theme.logo_image %}
-      <p style="margin-top:12px;"><img src="/media/{{ cfg.email_theme.logo_image }}" style="max-height:52px;background:{{ cfg.email_theme.accent }};padding:8px;border-radius:8px;"></p>
+      <p style="margin-top:12px;"><img src="/media/{{ cfg.email_theme.logo_image }}" alt="Current logo" style="max-height:52px;background:{{ cfg.email_theme.accent }};padding:8px;border-radius:8px;"></p>
       {% endif %}
       <p class="muted">Applies to every email. Upload logo/newsletter images on the <a href="/digests">Digests</a> page — they're embedded inside each email, so they display for everyone. Preview any digest from there too.</p>
     </div>

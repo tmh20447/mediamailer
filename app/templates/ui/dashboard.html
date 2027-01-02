@@ -37,7 +37,7 @@
   </div>
   <div class="side-actions">
     {% if preview_url(n.id) %}<a class="btn" href="{{ preview_url(n.id) }}" target="_blank">Preview</a>{% endif %}
-    {% if run_url(n.id) %}<button class="btn ghost" onclick="if(confirm('Send &quot;{{ n.name }}&quot; now?')) action('{{ run_url(n.id) }}', null, this)">Send now</button>{% endif %}
+    {% if run_url(n.id) %}<button class="btn ghost" data-name="{{ n.name }}" onclick="if(confirm('Send \u201c' + this.dataset.name + '\u201d now?')) action('{{ run_url(n.id) }}', null, this)">Send now</button>{% endif %}
   </div>
 </section>
 {% else %}
@@ -97,7 +97,7 @@
     <div class="notice"><b>{{ r.username }} is flagged for removal</b><span>{{ r.warn_count }} warning{{ 's' if r.warn_count != 1 }} sent</span>
       <div class="actions" style="margin-top:6px">
         <form method="post" action="/users/unflag" style="margin:0"><input type="hidden" name="username" value="{{ r.username }}"><button class="btn small secondary">Unflag</button></form>
-        <button class="btn small secondary" onclick="if(confirm('Send the goodbye email to {{ r.username }}? (You still remove their {{ n.server }} access yourself.)')) { const fd=new FormData(); fd.append('username','{{ r.username }}'); action('/action/send-goodbye', fd, this); }">Send goodbye</button>
+        <button class="btn small secondary" data-user="{{ r.username }}" data-server="{{ n.server }}" onclick="if(confirm('Send the goodbye email to ' + this.dataset.user + '? (You still remove their ' + this.dataset.server + ' access yourself.)')) { const fd=new FormData(); fd.append('username', this.dataset.user); action('/action/send-goodbye', fd, this); }">Send goodbye</button>
       </div>
     </div>
     {% endfor %}

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -57,13 +57,13 @@
       d.showModal();
     })();
   </script>{% endif %}
-  <div id="toasts" class="toasts"></div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
   <script>
     function toast(ok, message, sticky) {
       const t = document.createElement('div');
       t.className = 'toast ' + (ok ? 'ok' : 'err');
       t.innerHTML = '<span class="ticon">' + (ok ? '✓' : '✕') + '</span><span>' +
-        String(message).replace(/</g, '&lt;') + '</span><button class="tclose">×</button>';
+        String(message).replace(/</g, '&lt;') + '</span><button type="button" class="tclose" aria-label="Dismiss">×</button>';
       t.querySelector('.tclose').onclick = () => t.remove();
       document.getElementById('toasts').appendChild(t);
       if (!sticky) setTimeout(() => { t.classList.add('fade'); setTimeout(() => t.remove(), 400); }, 6000);
@@ -101,15 +101,24 @@
     }
   </script>
   <script>
+    // Tie each bare <label> to the field right after it, so screen readers name it and tapping the label focuses it.
+    document.querySelectorAll('label:not([for])').forEach(function (l, i) {
+      var f = l.nextElementSibling;
+      if (f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && !l.querySelector('input,select,textarea')) {
+        f.id = f.id || 'fld' + i; l.htmlFor = f.id;
+      }
+    });
+  </script>
+  <script>
     // Secrets stay masked; the eye only reveals what you type in this browser.
     document.querySelectorAll('input[type=password]').forEach(function (inp) {
       if (inp.closest('.pw-wrap')) return;
       var w = document.createElement('span'); w.className = 'pw-wrap';
       inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
       var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-eye';
-      b.title = 'Show / hide'; b.setAttribute('aria-label', 'Show or hide');
-      b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-      b.onclick = function () { inp.type = inp.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); };
+      b.title = 'Show / hide'; b.setAttribute('aria-label', 'Show or hide'); b.setAttribute('aria-pressed', 'false');
+      b.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+      b.onclick = function () { inp.type = inp.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); b.setAttribute('aria-pressed', String(inp.type === 'text')); };
       w.appendChild(b);
       if (!inp.getAttribute('autocomplete')) inp.setAttribute('autocomplete', 'new-password');
       inp.setAttribute('spellcheck', 'false');

@@ -2,6 +2,25 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2027-01-02
+
+### Added
+- **Prometheus metrics** at `/metrics`: emails sent by type and status, the outbox, bounces, users, follows and service health. Aggregate numbers only, no addresses or subjects.
+- Every email now has a plain-text part and a one-click unsubscribe header, so inboxes trust it more and Gmail and Apple Mail show their own unsubscribe button.
+- A GitHub link in the app.
+
+### Fixed
+- **Security:** someone with your password but not your 2FA code could get in by reusing the sign-in cookie from the code step. That cookie now only works on the code page.
+- **Security:** only the owner can download or restore a backup. A backup holds every account's password hash, and a restore could make another admin the owner.
+- **Security:** behind a reverse proxy, webhooks without a secret no longer accept requests from the internet, and one person's wrong passwords no longer lock everyone out. MediaMailer reads the real address from your proxy (the one set in `MM_TRUSTED_PROXIES`). Webhooks from your own network still work without a secret.
+- **Security:** a request webhook's picture is only downloaded from a public https address, so a webhook can't pull pictures off your network into an email.
+- Titles and user names with an apostrophe broke the Decline, Send goodbye, Send now, Remove and Resubscribe buttons.
+- Custom digest sections no longer change text like `&amp;` or `&nbsp;` when you save them.
+- On a phone: the Log out and Account links are back, the digest editor fits the screen, tapping a field no longer zooms the page, and messages stay on screen.
+- Digest emails stack their two-column blocks on a phone.
+- Screen readers now name every form field and the icon-only buttons, and hear messages as they appear. The "default" link and placeholder chips in the email editor work from the keyboard.
+- Webhooks answer "invalid JSON" instead of an error page for malformed requests.
+
 ## [1.9.1] - 2026-12-20
 
 ### Added

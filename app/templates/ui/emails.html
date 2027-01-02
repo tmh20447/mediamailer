@@ -81,7 +81,7 @@
       {% for f in fields %}
         <div class="em-field">
           <div class="lbl"><label for="f-{{ f.key }}">{{ f.label }}</label>
-            <a onclick="resetField('{{ f.key }}')" title="Put the default text back">default</a></div>
+            <button type="button" class="linky" onclick="resetField('{{ f.key }}')" title="Put the default text back">default</button></div>
           {% if f.widget == 'textarea' %}
             <textarea id="f-{{ f.key }}" data-key="{{ f.key }}" class="tf" rows="5">{{ f.value }}</textarea>
           {% else %}
@@ -91,7 +91,7 @@
       {% endfor %}
       <label>Placeholders <span class="muted">(click to insert at the cursor)</span></label>
       <div class="chips">
-        {% for p in placeholders %}<span class="chip" onclick="insertPh('{{ p }}')">{{ p }}</span>{% endfor %}
+        {% for p in placeholders %}<button type="button" class="chip" style="border:0;cursor:pointer;font-family:inherit" onclick="insertPh('{{ p }}')">{{ p }}</button>{% endfor %}
       </div>
 
       <div class="em-sub">Look <span style="text-transform:none;letter-spacing:0;font-weight:400;">— only this email; blank = use the global theme from Settings</span></div>

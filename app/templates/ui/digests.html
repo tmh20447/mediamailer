@@ -9,8 +9,8 @@
   <div class="card digest-card" id="digest-{{ d.id }}" data-tab="{{ d.name }}{% if cfg.digests | selectattr('name', 'equalto', d.name) | list | length > 1 %} ({{ loop.index }}){% endif %}">
     <form method="post" action="/digests/save" id="dform-{{ d.id }}">
       <input type="hidden" name="id" value="{{ d.id }}">
-      <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
-        <input type="text" name="name" value="{{ d.name }}" style="max-width:240px;font-weight:600;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px;">
+        <input type="text" name="name" value="{{ d.name }}" aria-label="Digest name" style="max-width:240px;font-weight:600;">
         <label class="check" style="margin:0;"><input type="checkbox" class="tgl" name="enabled" {{ 'checked' if d.enabled }}> Enabled</label>
         <span style="flex:1"></span>
         <button type="button" class="btn secondary small" onclick="action('/action/test-digest/{{ d.id }}', null, this)">Test to me</button>
@@ -94,7 +94,7 @@
     <div style="display:flex;gap:14px;flex-wrap:wrap;">
       {% for img in images %}
       <div style="text-align:center;">
-        <img src="/media/{{ img }}" style="height:70px;border-radius:8px;display:block;margin-bottom:6px;background:rgba(255,255,255,.06);padding:4px;">
+        <img src="/media/{{ img }}" alt="" style="height:70px;border-radius:8px;display:block;margin-bottom:6px;background:rgba(255,255,255,.06);padding:4px;">
         <span class="muted" style="font-size:11px;">{{ img }}</span>
         <form method="post" action="/images/delete" style="margin-top:4px;">
           <input type="hidden" name="name" value="{{ img }}">
@@ -111,6 +111,7 @@
   <div style="height:30px;"></div>
 
   <script>
+    const escA = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
     const IMAGES = {{ images | tojson }};
     const DIGEST_SECTIONS = {{ cfg.digests | map(attribute='sections') | list | tojson }};
     const DIGEST_IDS = {{ cfg.digests | map(attribute='id') | list | tojson }};
@@ -144,16 +145,16 @@
           `<label class="check"><input type="checkbox" class="s-stat" value="${v}" ${sel.includes(v)?'checked':''}> ${l}</label>`).join('');
       } else if (s.type === 'custom') {
         opts = '<label>Image (optional, shown above the text)</label><select class="s-image"><option value="">No image</option>' +
-          IMAGES.map(i => `<option value="${i}" ${s.image===i?'selected':''}>${i}</option>`).join('') + '</select>' +
-          '<label style="margin-top:8px;">Text (HTML allowed)</label><textarea class="s-html">' + (s.html||'').replace(/</g,'&lt;') + '</textarea>';
+          IMAGES.map(i => `<option value="${escA(i)}" ${s.image===i?'selected':''}>${escA(i)}</option>`).join('') + '</select>' +
+          '<label style="margin-top:8px;">Text (HTML allowed)</label><textarea class="s-html">' + escA(s.html) + '</textarea>';
       }
       div.innerHTML = `
         <div class="shead">
           <span class="stype">${TYPE_NAMES[s.type]}</span>
-          <input type="text" class="s-title" value="${(s.title||'').replace(/"/g,'&quot;')}" placeholder="Section title" style="max-width:220px;">
-          <button type="button" class="btn secondary small" onclick="moveSec(this,-1)">↑</button>
-          <button type="button" class="btn secondary small" onclick="moveSec(this,1)">↓</button>
-          <button type="button" class="btn secondary small" onclick="this.closest('.section-block').remove()">✕</button>
+          <input type="text" class="s-title" value="${escA(s.title)}" placeholder="Section title" aria-label="Section title" style="max-width:220px;">
+          <button type="button" class="btn secondary small" onclick="moveSec(this,-1)" aria-label="Move section up">↑</button>
+          <button type="button" class="btn secondary small" onclick="moveSec(this,1)" aria-label="Move section down">↓</button>
+          <button type="button" class="btn secondary small" onclick="this.closest('.section-block').remove()" aria-label="Remove section">✕</button>
         </div>${opts}`;
       return div;
     }

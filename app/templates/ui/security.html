@@ -89,7 +89,7 @@
         <tr><td><b>{{ owner }}</b></td><td>Owner</td><td>{{ 'On' if totp_enabled else 'Off' }}</td><td></td></tr>
         {% for a in accounts %}
         <tr><td>{{ a.username }}</td><td>{{ 'Admin' if a.role == 'admin' else 'Viewer (read-only)' }}</td><td class="muted">n/a</td>
-          <td><form method="post" action="/security/accounts/remove" style="margin:0"><input type="hidden" name="username" value="{{ a.username }}"><button class="btn small danger" onclick="return confirm('Remove {{ a.username }}? They are signed out right away.')">Remove</button></form></td></tr>
+          <td><form method="post" action="/security/accounts/remove" style="margin:0"><input type="hidden" name="username" value="{{ a.username }}"><button class="btn small danger" data-user="{{ a.username }}" onclick="return confirm('Remove ' + this.dataset.user + '? They are signed out right away.')">Remove</button></form></td></tr>
         {% endfor %}
       </tbody>
     </table></div>
