@@ -115,13 +115,17 @@ CREATE TABLE IF NOT EXISTS outage_state (
 
 
 def conn() -> sqlite3.Connection:
+    # One connection per thread. Reopen if DB_PATH changed since this thread
+    # connected (tests point DB_PATH at a fresh file, and worker threads of
+    # the test client outlive a single test).
     c = getattr(_local, "conn", None)
-    if c is None:
+    if c is None or getattr(_local, "path", None) != DB_PATH:
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         c = sqlite3.connect(DB_PATH)
         c.row_factory = sqlite3.Row
         c.executescript(SCHEMA)
         _local.conn = c
+        _local.path = DB_PATH
     return c
 
 
