@@ -71,3 +71,11 @@ def test_webhook_through_proxy_needs_a_secret(site):
 def test_webhook_rejects_non_object_json(site):
     c = TestClient(main.app, client=("192.168.1.5", 1))
     assert c.post("/webhook/overseerr", json=[1, 2]).status_code == 400
+
+
+def test_cloudflare_tunnel_visitor_is_not_local(site):
+    # tunnel -> proxy -> MediaMailer: the last X-Forwarded-For hop is the tunnel's private address
+    proxied = TestClient(main.app, client=("10.0.0.2", 1))
+    r = proxied.post("/webhook/overseerr", json={"notification_type": "TEST_NOTIFICATION"},
+                     headers={"X-Forwarded-For": "8.8.8.8, 172.18.0.5", "CF-Connecting-IP": "8.8.8.8"})
+    assert r.status_code == 401

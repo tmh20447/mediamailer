@@ -2,6 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.1] - 2027-01-02
+
+### Fixed
+- **Security:** with a Cloudflare tunnel in front of your reverse proxy, visitors from the internet looked like they were on your network, because the last forwarded address was the tunnel's. MediaMailer now uses Cloudflare's `CF-Connecting-IP`, and skips your own proxies in `X-Forwarded-For`.
+
 ## [1.10.0] - 2027-01-02
 
 ### Added

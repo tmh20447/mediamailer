@@ -1594,7 +1594,7 @@ def _is_private(request: Request) -> bool:
     if (request.headers.get("x-forwarded-for") or request.headers.get("forwarded")) \
             and not auth.via_proxy(request):
         return False   # forwarded by something we don't trust: origin unknown
-    if auth.via_proxy(request) and request.headers.get("x-forwarded-for"):
+    if auth.via_proxy(request) and (request.headers.get("x-forwarded-for") or request.headers.get("cf-connecting-ip")):
         try:
             ip = ipaddress.ip_address(auth.client_ip(request))
         except ValueError:

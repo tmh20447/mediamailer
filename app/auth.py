@@ -259,16 +259,25 @@ def via_proxy(request: Request) -> bool:
 
 
 def client_ip(request: Request) -> str:
-    """The real client address: behind a trusted proxy, the last
-    X-Forwarded-For hop (the one the proxy added), else the peer address."""
+    """The real client address. Behind a trusted proxy: Cloudflare's
+    CF-Connecting-IP if present (a Cloudflare tunnel in front of the proxy
+    would otherwise make every visitor look local), else the nearest
+    X-Forwarded-For hop that isn't itself a trusted proxy. Otherwise the peer."""
     host = request.client.host if request.client else "?"
-    if via_proxy(request):
-        xff = request.headers.get("x-forwarded-for", "")
-        last = xff.split(",")[-1].strip() if xff else ""
+    if not via_proxy(request):
+        return host
+    cf = request.headers.get("cf-connecting-ip", "").strip()
+    try:
+        return str(ipaddress.ip_address(cf))
+    except ValueError:
+        pass
+    for hop in reversed(request.headers.get("x-forwarded-for", "").split(",")):
         try:
-            return str(ipaddress.ip_address(last))
+            ip = ipaddress.ip_address(hop.strip())
         except ValueError:
-            pass
+            continue
+        if not any(ip in n for n in _TRUSTED_NETS):
+            return str(ip)
     return host
 
 
