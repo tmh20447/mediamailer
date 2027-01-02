@@ -51,12 +51,12 @@ function mountInstances(root, opts) {
   function start(item) {
     const kind = item ? item.kind : (opts.kind || 'server'), first = S.options[kind][0].id;
     form = item ? { ...item, values: { ...item.values } } : { kind, option: first, name: '', link: '', history: '', values: {} };
-    if (kind === 'server' && !form.history) form.history = (S.history[form.option][0] || {}).id;
+    if (kind === 'server' && !form.history) form.history = ((S.history[form.option] || [])[0] || {}).id;
     draw(); const s = root.querySelector('select, input'); if (s) s.focus();
   }
   function setOption(v) {
     form.option = v; form.saved = [];
-    if (form.kind === 'server') form.history = (S.history[v][0] || {}).id;
+    if (form.kind === 'server') form.history = ((S.history[v] || [])[0] || {}).id;
     draw();
   }
   function drawForm() {

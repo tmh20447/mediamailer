@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
+<title>{{ subject if subject is defined and subject else server_name }}</title>
 <meta name="color-scheme" content="dark">
 <meta name="supported-color-schemes" content="dark">
 <style>
@@ -24,6 +25,7 @@
 {% set no_wrap = _tpl in ("request.html", "digest.html") %}
 {% set font = "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif" %}
 <body class="body" style="margin:0;padding:0;background:{{ bg }};background-image:linear-gradient({{ bg }},{{ bg }});font-family:{{ font }};-webkit-font-smoothing:antialiased;">
+{%- if preheader is defined and preheader %}<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:transparent;">{{ preheader }}&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;</div>{% endif %}
 <div style="display:block;background:{{ bg }};background-image:linear-gradient({{ bg }},{{ bg }});padding:40px 0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{{ bg }};background-image:linear-gradient({{ bg }},{{ bg }});">
 <tr><td align="center" style="padding:0 12px;">

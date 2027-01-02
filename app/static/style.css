@@ -12,7 +12,7 @@
 * { box-sizing: border-box; }
 html { scrollbar-color: #2a2a2a transparent; }
 body {
-  margin: 0; color: var(--text); font-size: 14px; min-height: 100vh; background: var(--bg);
+  margin: 0; color: var(--text); font-size: 14px; min-height: 100vh; min-height: 100dvh; background: var(--bg);
   font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -21,9 +21,9 @@ a:hover { color: var(--accent3); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- shell: sidebar + main ---------- */
-.shell { display: flex; flex-wrap: wrap; min-height: 100vh; }
+.shell { display: flex; flex-wrap: wrap; min-height: 100vh; min-height: 100dvh; }
 .side { flex: 1 1 232px; max-width: 248px; padding: 20px 14px; border-right: 1px solid var(--line);
-  display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; }
 .side .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; color: var(--text); }
 .side .brand:hover { color: var(--text); }
 .side .brand img { width: 30px; height: 30px; border-radius: 8px; display: block; }
@@ -352,3 +352,7 @@ nav[data-tabs] select { display: none; }
 
 /* ---------- touch ---------- */
 .btn, .nav a.link, nav[data-tabs] button { -webkit-tap-highlight-color: transparent; }
+@media (hover: none) {   /* a tap shouldn't leave a hover highlight stuck on */
+  table.data tr:hover td { background: transparent; }
+  .nav a.link:hover { background: transparent; color: inherit; }
+}

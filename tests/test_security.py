@@ -79,3 +79,29 @@ def test_cloudflare_tunnel_visitor_is_not_local(site):
     r = proxied.post("/webhook/overseerr", json={"notification_type": "TEST_NOTIFICATION"},
                      headers={"X-Forwarded-For": "8.8.8.8, 172.18.0.5", "CF-Connecting-IP": "8.8.8.8"})
     assert r.status_code == 401
+
+
+def test_changing_the_password_signs_out_other_sessions(site):
+    a = TestClient(main.app, follow_redirects=False)
+    b = TestClient(main.app, follow_redirects=False)
+    for c in (a, b):
+        assert c.post("/login", data={"username": "helper", "password": "helper-password"}).status_code == 303
+    assert b.get("/security").status_code == 200
+    r = a.post("/security/password", data={"current": "helper-password", "new": "new-password-1",
+                                           "confirm": "new-password-1"})
+    assert r.status_code == 200
+    assert a.get("/security").status_code == 200                           # this device stays in
+    assert b.get("/security").headers.get("location") == "/login"          # the other one is out
+
+
+def test_old_style_session_cookie_still_works(site):
+    legacy = auth.signer().sign(b"helper").decode()
+    c = TestClient(main.app, follow_redirects=False, cookies={auth.SESSION_COOKIE: legacy})
+    assert c.get("/security").status_code == 200
+
+
+def test_cookie_is_secure_over_https_via_proxy(site):
+    c = TestClient(main.app, client=("10.0.0.2", 1), follow_redirects=False)
+    r = c.post("/login", data={"username": "helper", "password": "helper-password"},
+               headers={"X-Forwarded-Proto": "https", "X-Forwarded-For": "1.1.1.1"})
+    assert "secure" in r.headers["set-cookie"].lower()

@@ -320,18 +320,47 @@ def _sso_user(request: Request) -> str | None:
     return None
 
 
+_SEP = "|"
+
+
+def _pw_mark(auth: dict, username: str) -> str:
+    """Short fingerprint of the account's password hash: a session only lasts
+    as long as the password it was signed in with."""
+    acc = _account(auth, username) or {}
+    key = appconfig.get_secret()
+    key = key if isinstance(key, bytes) else str(key).encode()
+    return hmac.new(key, (acc.get("pw_hash") or "").encode(),
+                    hashlib.sha256).hexdigest()[:16]
+
+
 def current_user(request: Request) -> str | None:
     _sso = _sso_user(request)
     if _sso:
         return _sso
-    user = _unsign(request.cookies.get(SESSION_COOKIE), SESSION_MAX_AGE)
-    return user if role_of(user) else None
+    value = _unsign(request.cookies.get(SESSION_COOKIE), SESSION_MAX_AGE)
+    if not value:
+        return None
+    auth = load_auth() or {}
+    user, sep, mark = value.rpartition(_SEP)
+    if not (sep and re.fullmatch(r"[0-9a-f]{16}", mark)):
+        user, mark = value, ""
+    elif not hmac.compare_digest(mark, _pw_mark(auth, user)):
+        return None     # the password changed since this session signed in
+    # Cookies from before 1.10.2 have no mark; they still work until they expire (7 days).
+    return user if role_of(user, auth) else None
 
 
-def set_session(response, username: str) -> None:
-    token = signer().sign(username.encode()).decode()
-    response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_MAX_AGE,
-                        httponly=True, samesite="lax")
+def is_https(request: Request) -> bool:
+    if request.url.scheme == "https":
+        return True
+    return via_proxy(request) and request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+
+
+def set_session(response, username: str, request: Request | None = None) -> None:
+    value = username + _SEP + _pw_mark(load_auth() or {}, username)
+    token = signer().sign(value.encode()).decode()
+    response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, httponly=True,
+                        samesite="lax", secure=bool(request and is_https(request)))
 
 
 # ---------- middleware ----------
@@ -473,7 +502,7 @@ async def setup_submit(request: Request):
                "created": time.time()})
     changelog.mark_seen(username)      # a new install has nothing to catch up on
     resp = RedirectResponse("/welcome", status_code=303)
-    set_session(resp, username)
+    set_session(resp, username, request)
     return resp
 
 
@@ -509,10 +538,10 @@ async def login_submit(request: Request):
         resp = RedirectResponse("/login/2fa", status_code=303)
         token = signer("2fa-pending").sign(username.encode()).decode()
         resp.set_cookie(PENDING_COOKIE, token, max_age=PENDING_MAX_AGE,
-                        httponly=True, samesite="lax")
+                        httponly=True, samesite="lax", secure=is_https(request))
         return resp
     resp = RedirectResponse("/", status_code=303)
-    set_session(resp, username)
+    set_session(resp, username, request)
     return resp
 
 
@@ -544,7 +573,7 @@ async def twofa_submit(request: Request):
             "error": "Invalid code."})
     resp = RedirectResponse("/", status_code=303)
     resp.delete_cookie(PENDING_COOKIE)
-    set_session(resp, username)
+    set_session(resp, username, request)
     return resp
 
 
@@ -695,7 +724,8 @@ async def twofa_disable(request: Request):
 async def change_password(request: Request):
     form = await request.form()
     auth = load_auth() or {}
-    acc = _account(auth, current_user(request) or "") or {}
+    current_user_name = current_user(request) or ""
+    acc = _account(auth, current_user_name) or {}
     current = str(form.get("current", ""))
     new = str(form.get("new", ""))
     confirm = str(form.get("confirm", ""))
@@ -710,5 +740,9 @@ async def change_password(request: Request):
         pw_hash, salt = hash_password(new)
         acc.update(pw_hash=pw_hash, salt=salt)
         save_auth(auth)
-    return templates.TemplateResponse(request, "security.html", _security_ctx(
+    resp = templates.TemplateResponse(request, "security.html", _security_ctx(
         request, auth, error=error, pw_changed=error is None))
+    if not error and request.cookies.get(SESSION_COOKIE):
+        # Other devices signed in with the old password are now signed out; keep this one.
+        set_session(resp, current_user_name, request)
+    return resp

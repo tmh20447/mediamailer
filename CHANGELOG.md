@@ -2,6 +2,18 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.2] - 2027-01-02
+
+### Fixed
+- **Security:** changing your password now signs out every other device that was signed in with the old one. The device you changed it on stays signed in.
+- **Security:** sign-in cookies are marked Secure when you open MediaMailer over https, including through a trusted reverse proxy.
+- Digest emails show their intro as the inbox preview line, and every email has a title.
+- On a phone, tapped rows and menu items no longer stay highlighted, and full-height layouts fit the visible screen.
+- The Connections editor no longer breaks when a media server option has no watch-history choices.
+
+### Upgrading
+Update the container. You stay signed in.
+
 ## [1.10.1] - 2027-01-02
 
 ### Fixed
